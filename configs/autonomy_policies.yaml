@@ -1,3 +1,7 @@
+# approval: false   -> may run without asking
+# approval: true    -> needs the user's explicit approval each time
+# approval: ladder  -> governed by the trust ladder (suggest first, earn auto-open)
+# Domains not listed here are refused.
 domains:
   browser_open:
     sensitivity: low
@@ -5,7 +9,19 @@ domains:
   prompt_consultation:
     sensitivity: low
     approval: false
+  observation:
+    sensitivity: low
+    approval: false
+  habit_reflection:
+    sensitivity: low
+    approval: false
+  app_launch:
+    sensitivity: low
+    approval: ladder
   sandbox_rewrite:
+    sensitivity: medium
+    approval: false
+  promote_rewrite:
     sensitivity: medium
     approval: true
   destructive_change:

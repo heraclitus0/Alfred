@@ -3,3 +3,9 @@ __pycache__/
 *.pyc
 .env
 data/runtime/*.db
+data/runtime/
+data/sandboxes/
+data/memory/
+data/exports/
+data/claustrum_memory.json
+*.db

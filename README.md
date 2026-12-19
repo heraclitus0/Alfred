@@ -1,73 +1,100 @@
-# Alfred v0.1
+# Alfred
 
-Alfred is a **mission-centered, consultation-driven, loop-based, laptop-embodied executive agent**.
+Alfred is a personal assistant that lives on your laptop. It **watches how you use it, learns your
+routines, and helps**: it suggests what you usually open, and opens it for you once you have trusted
+it to. It can also ask a language model to reflect on your habits and to draft improvements to itself.
 
-This repository implements the **first real organism** of Alfred:
+Everything it learns stays on your machine. You stay in control: it starts silent, suggests before
+it acts, and can be halted or wiped with one command.
 
-- persistent runtime with modes
-- structured memory
-- consultation manager
-- multi-session research threads
-- prompt engineering
-- browser opening for ChatGPT
-- bounded self-improvement loop in sandbox
-- approval/safety/audit foundations
+## How it works
 
-## Current scope
+```
+observe  ->  learn  ->  act
+```
 
-This is not the full final Alfred. It is the **buildable v0.1 nucleus** aligned to the doctrine we defined:
+1. **Observe** (`alfred/observer`). On Windows, every few seconds it notes the app in focus, its
+   window title (emails and long numbers are redacted), how long you have been idle, the Wi-Fi name
+   and whether you are plugged in. It never records keystrokes or screen contents. Data goes to a
+   local SQLite file. Password managers are never recorded.
+2. **Learn** (`alfred/learning`). Plain statistics, no model. An *arrival* is your first use of the
+   laptop after a long gap (for example, getting home). What you open in the following minutes, per
+   place and time of day, becomes a routine. Recent days count more than old ones. Your home network
+   is learned from evenings on at least three different days. Every suggestion comes with its reason.
+3. **Act** (`alfred/proactive`, `alfred/autonomy`, `alfred/actions/apps`). The *trust ladder*:
+   Alfred first only **suggests**. After you accept the same suggestion several times it offers
+   automatic opening, and only opens it by itself if you say `auto <n>`. Any dismissal takes that
+   back. It opens only apps it has already seen you use, by their known path, never with arguments.
 
-- Alfred can boot and persist state
-- Alfred can create and continue consultation threads
-- Alfred can frame concrete prompts for betterment, awareness, and mission refinement
-- Alfred can open ChatGPT in the browser and prepare prompts
-- Alfred can use an LLM API when configured
-- Alfred can propose a localized rewrite, sandbox it, and promote it after validation
+### Modes
 
-## Not yet production-complete
-
-The following are intentionally partial or scaffolded:
-
-- full browser UI automation for ChatGPT thread selection
-- world/news watchers beyond a basic scaffold
-- finance execution
-- advanced narrative/trajectory modeling
-- full self-rewriting across many modules
+| Key | Mode | Behaviour |
+|---|---|---|
+| (start) | PASSIVE | Observes and learns silently |
+| `777` | MONITORING | Suggests, never opens anything by itself |
+| `888` | ACTIVE | Suggests, and opens apps you granted automatic opening for (not in quiet hours) |
+| `999` | PASSIVE | Back to silent |
+| `666` | HALT | Kill switch: stops everything, blocks every action |
 
 ## Quick start
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env
-python scripts/bootstrap.py
+copy .env.example .env          # macOS/Linux: cp
 python scripts/run_cli.py
 ```
 
-## Environment
+The language model defaults to a local [Ollama](https://ollama.com) model. Install Ollama, then
+`ollama pull qwen3.5:9b` (suggested for 16 GB RAM; use `qwen3.5:4b` on 8 GB). Change `ALFRED_MODEL` in `.env`
+to use another. `ALFRED_OLLAMA_URL` can point at another computer on your network. Set
+`ALFRED_BACKEND=stub` to try Alfred offline with placeholder answers.
 
-Set `OPENAI_API_KEY` if you want API-backed consultation.
-Without it, Alfred falls back to a local stub response and still exercises the loop.
+Observation currently supports **Windows only**. Elsewhere Alfred runs but observes nothing.
 
-## First real organism
+## Commands
 
-The intended first loop is:
+Type `help` in the shell. Main ones:
 
-1. Alfred detects weakness / curiosity / strategic gap
-2. Alfred creates or resumes a consultation thread
-3. Alfred builds a high-quality prompt
-4. Alfred optionally opens ChatGPT in browser and/or calls the API
-5. Alfred stores the result
-6. Alfred creates a sandbox rewrite if relevant
-7. Alfred validates and promotes only bounded changes
+| Command | What it does |
+|---|---|
+| `observe [pause\|resume]` | Check, pause or resume recording |
+| `today` | What you used today |
+| `habits` | Routines learned so far |
+| `suggest` | What you usually use right now |
+| `pending`, `accept <n>`, `dismiss <n>` | Answer a suggestion |
+| `auto <n>`, `revoke <n>`, `trust` | Grant, withdraw or inspect automatic opening |
+| `open <app>` | Open an app Alfred has seen you use |
+| `reflect` | Ask the model for suggestions from your habit summary (apps and percentages only) |
+| `consult`, `world` | Ask the model about a topic; threads continue across sessions |
+| `improve <target>`, `approve <target>` | Draft a self-improvement in a sandbox; applied only after you approve |
+| `forget yes` | Delete everything recorded about your activity |
 
-## CLI controls
+## Privacy and safety
 
-- `888` → ACTIVE
-- `999` → PASSIVE
-- `666` → HALT
-- `status` → current runtime status
-- `consult <topic>` → create/open consultation
-- `improve <target>` → run self-improvement loop for a safe target
-- `open-chatgpt [topic]` → open ChatGPT in browser for a thread
+- Local only. Nothing is sent anywhere unless you pick a cloud backend (`openai`, `gemini`).
+- Habit summaries sent to the model contain app names and percentages only. No window titles, no
+  network names. Cloud backends additionally need `ALFRED_ALLOW_CLOUD_REFLECTION=1`.
+- `ALFRED_TITLE_MODE=app_only` stores no window titles at all. Activity older than
+  `ALFRED_RETENTION_DAYS` (default 90) is deleted automatically once a day.
+- Every action goes through one guard (`alfred/safety/guard.py`) that checks the kill switch and
+  `configs/autonomy_policies.yaml`. Domains not listed there are refused.
+- The self-improvement loop may only touch allow-listed targets, never the safety code, and nothing
+  is promoted without `approve`.
+
+## Limitations (honest list)
+
+- Observation is untested on a real Windows machine here: the Win32 calls in
+  `alfred/observer/probes.py` were written carefully but need a first run on Windows.
+- Store apps (Calculator, Settings, ...) appear as `ApplicationFrameHost` and cannot be learned or launched.
+- "Approve" records a reviewed draft; it does not yet apply code changes to Alfred automatically.
+- Two memory systems remain (SQLite, and the heartbeat's JSON file); they are not merged.
+- About 160 files under `alfred/` are one-line placeholders from the original scaffold.
+
+## Tests
+
+```bash
+pip install pytest
+python -m pytest
+```

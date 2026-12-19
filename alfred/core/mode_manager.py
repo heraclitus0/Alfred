@@ -6,8 +6,8 @@ from alfred.exceptions import InvalidModeTransition
 _ALLOWED = {
     Mode.OFF: {Mode.PASSIVE},
     Mode.PASSIVE: {Mode.MONITORING, Mode.ACTIVE, Mode.HALT, Mode.OFF},
-    Mode.MONITORING: {Mode.PASSIVE, Mode.ACTIVE, Mode.HALT},
-    Mode.ACTIVE: {Mode.PASSIVE, Mode.MONITORING, Mode.HALT},
+    Mode.MONITORING: {Mode.PASSIVE, Mode.ACTIVE, Mode.HALT, Mode.OFF},
+    Mode.ACTIVE: {Mode.PASSIVE, Mode.MONITORING, Mode.HALT, Mode.OFF},
     Mode.HALT: {Mode.OFF},
 }
 

@@ -1,4 +1,6 @@
 from __future__ import annotations
+import time
+
 from dotenv import load_dotenv
 from alfred.core.runtime import AlfredRuntime
 from alfred.storage.db import Database
@@ -6,7 +8,10 @@ from alfred.memory.base import MemoryFacade
 from alfred.consultation.manager import ConsultationManager
 from alfred.research_threads.manager import ResearchThreadManager
 from alfred.prompts.prompt_engineer import PromptEngineer
-from alfred.llm.ollama_client import OllamaConsultClient
+from alfred.llm.factory import make_llm_client
+from alfred.settings import Settings
+from alfred.safety.guard import ActionGuard
+from alfred.core.claustrum_memory import ClaustumMemory
 from alfred.actions.browser.operator import BrowserOperator
 from alfred.actions.projects.sandbox_manager import SandboxManager
 from alfred.self_improvement.diagnostics import DiagnosticsEngine
@@ -22,19 +27,30 @@ from alfred.notifications.manager import NotificationManager
 from alfred.watchers.manager import WatcherManager
 from alfred.user_model.primary_core import PrimaryCore
 from alfred.core.heartbeat import Heartbeat
+from alfred.observer.probes import default_probe
+from alfred.observer.privacy import Privacy
+from alfred.observer.sampler import ActivitySampler
+from alfred.observer.store import ActivityStore
+from alfred.learning.habits import HabitModel
+from alfred.learning.reflection import Reflector
+from alfred.autonomy.ladder import TrustLadder
+from alfred.actions.apps.launcher import AppLauncher
+from alfred.proactive.engine import ProactiveEngine
 
 
-def build_runtime() -> AlfredRuntime:
+def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime:
     load_dotenv()
-    db = Database()
+    settings = settings or Settings.from_env()
+    db = Database(settings.db_path)
     db.init()
     memory = MemoryFacade(db)
     thread_manager = ResearchThreadManager(memory)
     prompt_engineer = PromptEngineer()
-    llm_client = OllamaConsultClient()
-    browser = BrowserOperator()
-    sandbox = SandboxManager()
-    diagnostics = DiagnosticsEngine(memory)
+    llm_client = make_llm_client(settings)
+    browser = BrowserOperator(settings.data_dir)
+    sandbox = SandboxManager(settings.data_dir)
+    ladder = TrustLadder(db, settings.auto_after_accepts, settings.max_autonomy)
+    diagnostics = DiagnosticsEngine(memory, ladder)
     weakness = WeaknessDetector(diagnostics)
     proposal_builder = ProposalBuilder(prompt_engineer, llm_client)
     rewrite_sandbox = SelfRewriteSandbox(sandbox)
@@ -42,6 +58,7 @@ def build_runtime() -> AlfredRuntime:
     approvals = ApprovalEngine()
     audit = AuditLogger(memory)
     kill_switch = KillSwitch(memory)
+    guard = ActionGuard(kill_switch, audit)
     missions = MissionManager(memory)
     notifications = NotificationManager(memory)
     watchers = WatcherManager(memory, notifications)
@@ -72,10 +89,53 @@ def build_runtime() -> AlfredRuntime:
         audit=audit,
         kill_switch=kill_switch,
         primary_core=primary,
+        guard=guard,
+        settings=settings,
+        llm_client=llm_client,
     )
     
 
-    heartbeat = Heartbeat(interval_seconds=30, verbose=True)
+    store = ActivityStore(db)
+    privacy = Privacy(settings.title_mode, settings.redact_patterns, settings.blocked_apps)
+    sampler = ActivitySampler(
+        probe or default_probe(), privacy, store,
+        idle_threshold=settings.idle_threshold_seconds,
+        max_gap=max(60.0, settings.sample_seconds * 4),
+    )
+    runtime.registry.register("activity_store", store)
+    runtime.registry.register("privacy", privacy)
+    runtime.registry.register("sampler", sampler)
+    habits = HabitModel(store, settings)
+    habits.refresh()
+    runtime.registry.register("habits", habits)
+    if settings.observe:
+        runtime.add_worker("observer", settings.sample_seconds, sampler.poll)
+    runtime.add_worker("habits", 600, habits.refresh)
+    runtime.add_worker("retention", 86400,
+                       lambda: store.purge_before(time.time() - settings.retention_days * 86400))
+
+    launcher = AppLauncher(store, guard)
+
+    def notify(message: str) -> None:
+        notifications.emit({"kind": "proactive", "message": message})
+        print(f"\n[ALFRED] {message}\nalfred> ", end="", flush=True)
+
+    proactive = ProactiveEngine(habits, ladder, launcher, notify, settings,
+                                mode_getter=lambda: runtime.state.mode, audit=audit)
+    reflector = Reflector(habits, llm_client, memory, settings, guard, ladder)
+    for name, component in (("ladder", ladder), ("launcher", launcher),
+                            ("proactive", proactive), ("reflector", reflector)):
+        runtime.registry.register(name, component)
+    if settings.observe:
+        runtime.add_worker("proactive", settings.proactive_seconds, proactive.tick)
+
+    heartbeat = Heartbeat(
+        interval_seconds=30,
+        verbose=True,
+        ollama_url=settings.ollama_url + "/api/generate",
+        ollama_model=settings.model,
+        memory=ClaustumMemory(str(settings.data_dir / "claustrum_memory.json")),
+    )
     runtime.registry.register("heartbeat", heartbeat)
-    
+
     return runtime
