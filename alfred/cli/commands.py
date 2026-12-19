@@ -464,6 +464,44 @@ def _log_action(runtime, message: str) -> None:
         runtime.registry.get("context").add("action", message.split("\n")[0], source="alfred")
 
 
+_BROWSER_HINT = "\nTo let me also pick your profile and press play, say 'browser on' (see the README)."
+
+
+def _has_playwright() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("playwright") is not None
+
+
+@command("browser", "browser [on|off|status|login <site>|send <claude|chatgpt> <prompt>]: let Alfred drive its own browser window")
+def _browser(runtime, arg: str) -> str:
+    driver = runtime.registry.get("browser")
+    sub, _, rest = arg.strip().partition(" ")
+    rest = rest.strip()
+    if sub in ("", "status"):
+        ready = "installed" if _has_playwright() else "NOT installed (run: pip install playwright)"
+        return (f"Browser control is {'ON' if driver.enabled else 'off'}. Playwright: {ready}.\n"
+                "It uses its own browser profile, which you sign in to yourself ('browser login netflix'). It never types, "
+                "stays on the recipe's sites, and is a visible window you can close any time.\n"
+                "Recipes: " + ", ".join(sorted(r for r in driver.recipes() if not r.startswith("login_"))))
+    if sub == "on":
+        if not _has_playwright():
+            return "I need Playwright first. In Command Prompt run:  pip install playwright   then say 'browser on' again."
+        driver.set_enabled(True)
+        return ("Browser control is ON. Next: 'browser login netflix' (sign in yourself, once), then try "
+                "'play top 1 movie in india on netflix'.")
+    if sub == "off":
+        driver.set_enabled(False)
+        return "Browser control is off and its window is closed."
+    if sub == "login" and rest:
+        return driver.run(f"login_{rest.lower()}")
+    if sub == "send" and rest:
+        site, _, prompt = rest.partition(" ")
+        if site.lower() not in ("claude", "chatgpt") or not prompt.strip():
+            return "Use: browser send claude <your prompt>   (or chatgpt)"
+        return driver.run(f"{site.lower()}_send", q=prompt.strip())
+    return "Use: browser on | off | status | login <netflix|spotify|claude|chatgpt> | send <claude|chatgpt> <prompt>"
+
+
 _AGAIN = {"again", "repeat", "repeat that", "do that again", "one more time", "once more", "do it again"}
 
 
