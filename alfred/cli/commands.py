@@ -120,6 +120,30 @@ def _today(runtime, arg: str) -> str:
     return "\n".join(f"  {app:<20} {_fmt_duration(sec)}" for app, sec in ranked)
 
 
+@command("habits", "show the routines Alfred has learned")
+def _habits(runtime, arg: str) -> str:
+    habits = runtime.registry.get("habits")
+    habits.refresh()
+    return habits.describe()
+
+
+@command("suggest", "what you usually use right now, and after your current app")
+def _suggest(runtime, arg: str) -> str:
+    habits = runtime.registry.get("habits")
+    habits.refresh()
+    current = runtime.registry.get("sampler").current
+    top = habits.top_now(current.ssid if current else None)
+    if not top:
+        return "Not enough history for this place and time of day yet."
+    lines = ["Around now you usually use: " + ", ".join(f"{a} ({round(s * 100)}%)" for a, s in top)]
+    if current:
+        after = habits.next_after(current.app)
+        if after:
+            lines.append(f"After {current.app} you often open: "
+                         + ", ".join(f"{a} ({round(s * 100)}%)" for a, s in after))
+    return "\n".join(lines)
+
+
 @command("forget", "forget yes: delete all recorded activity and learned habits")
 def _forget(runtime, arg: str) -> str:
     if arg != "yes":

@@ -29,6 +29,7 @@ from alfred.observer.probes import default_probe
 from alfred.observer.privacy import Privacy
 from alfred.observer.sampler import ActivitySampler
 from alfred.observer.store import ActivityStore
+from alfred.learning.habits import HabitModel
 
 
 def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime:
@@ -97,8 +98,12 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
     runtime.registry.register("activity_store", store)
     runtime.registry.register("privacy", privacy)
     runtime.registry.register("sampler", sampler)
+    habits = HabitModel(store, settings)
+    habits.refresh()
+    runtime.registry.register("habits", habits)
     if settings.observe:
         runtime.add_worker("observer", settings.sample_seconds, sampler.poll)
+    runtime.add_worker("habits", 600, habits.refresh)
 
     heartbeat = Heartbeat(
         interval_seconds=30,
