@@ -122,6 +122,9 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
 
     def notify(message: str) -> None:
         notifications.emit({"kind": "proactive", "message": message})
+        toast = runtime.registry.get("toast") if runtime.registry.has("toast") else None
+        if toast and toast("Alfred", message):
+            return
         print(f"\n[ALFRED] {message}\nalfred> ", end="", flush=True)
 
     proactive = ProactiveEngine(habits, ladder, launcher, notify, settings,

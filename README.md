@@ -53,6 +53,18 @@ to use another. `ALFRED_OLLAMA_URL` can point at another computer on your networ
 
 Observation currently supports **Windows only**. Elsewhere Alfred runs but observes nothing.
 
+## Running in the background (Windows)
+
+```
+python -m alfred.service run        # no shell: observes, learns, shows toast notifications
+python -m alfred.service install    # start automatically at login (a small .cmd in your Startup folder)
+python -m alfred.service uninstall  # remove it again
+```
+
+It starts PASSIVE (learns silently). Switch modes from the interactive shell (`python -m alfred`).
+Suggestions appear as Windows toasts; if a toast cannot be shown they are printed instead.
+Only one instance should run at a time.
+
 ## Commands
 
 Type `help` in the shell. Main ones:
