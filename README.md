@@ -89,6 +89,31 @@ near-miss of a real command, like `stauts`, gets a "did you mean" hint. `reset` 
 app, file or folder is only ever *queued* for your `go`. If the model is not running you get a clear
 message and every command still works. `stop` halts chat as well.
 
+## Web and media (typed instructions, no model needed)
+
+Plain sentences like these are understood by code, so they work even when Ollama is not running:
+
+```
+open youtube
+open youtube and play latest top video on doomsday trailer     (opens the top result)
+play lofi beats          play some chill music          i feel sad, play some music
+play my recently played playlist                                (opens YouTube Music's home page)
+open claude and ask what is a transformer                       (opens Claude with the prompt filled in)
+ask chatgpt to write a haiku about rain
+open gmail | github | maps | netflix | spotify | google
+```
+Moods: happy, sad, chill, calm, focus, study, workout, gym, energetic, party, romantic, sleep, angry,
+nostalgic, morning, driving, motivated, lofi, bollywood.
+
+Honest limits: Alfred opens a page and tells you what it opened. It cannot see the page, press play on
+"recently played" (it opens YouTube Music, whose home page shows it), or read Claude's/ChatGPT's answer.
+Whether Claude/ChatGPT send a pre-filled prompt by themselves or wait for Enter is up to those sites.
+Only fixed sites can be opened; your words are always URL-encoded into a search, never followed as a link.
+Words from windows or files can never trigger these: only what you type. `stop` blocks them.
+
+Questions about Alfred itself ("what modes are there?", "what have you learnt?") are answered from real
+data, not by the model.
+
 ## Commands
 
 Type `help` in the shell. Main ones:
