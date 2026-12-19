@@ -76,6 +76,7 @@ Type `help` in the shell. Main ones:
 | `mode [learn\|suggest\|auto]`, `stop` | Show or change what Alfred may do; `stop` is the kill switch. `777/888/999/666` still work |
 | `observe [pause\|resume]` | Check, pause or resume recording |
 | `today` | What you used today |
+| `score` | Replay your history: how often Alfred's suggestions would have been right, and how well its confidence matches reality |
 | `habits` | Routines learned so far |
 | `suggest` | What you usually use right now |
 | `pending`, `accept <n>`, `dismiss <n>` | Answer a suggestion |

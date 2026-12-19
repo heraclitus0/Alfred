@@ -30,3 +30,7 @@ def test_assistant_commands_end_to_end(runtime, tmp_path):
 
 def test_ask_with_stub_backend_returns_text(runtime):
     assert handle_command(runtime, "ask how long was I in code today?")
+
+
+def test_score_command_with_no_history(runtime):
+    assert "Not enough history" in handle_command(runtime, "score")

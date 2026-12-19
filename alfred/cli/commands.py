@@ -237,6 +237,15 @@ def _open(runtime, arg: str) -> str:
     return f"Opened {arg}."
 
 
+@command("score", "replay your history and measure how good Alfred's suggestions would have been")
+def _score(runtime, arg: str) -> str:
+    import time
+    from alfred.learning.replay import replay
+    settings = runtime.registry.get("settings")
+    segments = runtime.registry.get("activity_store").since(time.time() - settings.retention_days * 86400)
+    return replay(segments, settings).describe()
+
+
 @command("reflect", "ask the model to reflect on your habits (no window titles are sent)")
 def _reflect(runtime, arg: str) -> str:
     return runtime.registry.get("reflector").reflect()
