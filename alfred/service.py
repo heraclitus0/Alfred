@@ -46,14 +46,57 @@ def uninstall(target: Path | None = None) -> bool:
     return False
 
 
+def _pid_alive(pid: int) -> bool:
+    if pid == os.getpid():
+        return True
+    if sys.platform.startswith("win"):
+        # os.kill() would TERMINATE the process on Windows, so ask the OS read-only instead.
+        import ctypes
+        handle = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        ctypes.windll.kernel32.CloseHandle(handle)
+        return True
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True
+    except (OSError, SystemError, ValueError):
+        return False
+    return True
+
+
+def acquire_lock(lock: Path) -> None:
+    """One background Alfred at a time. A stale lock from a crashed run is replaced."""
+    if lock.exists():
+        try:
+            other = int(lock.read_text().strip())
+        except ValueError:
+            other = 0
+        if other and _pid_alive(other):
+            raise AlfredError(f"Alfred is already running (process {other}).")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text(str(os.getpid()))
+
+
+def release_lock(lock: Path) -> None:
+    try:
+        if lock.read_text().strip() == str(os.getpid()):
+            lock.unlink()
+    except OSError:
+        pass
+
+
 def run(build=None, stop_event: threading.Event | None = None, toast=None) -> None:
     from alfred.app import build_runtime
     from alfred.notifications.toast import send_toast
     from alfred.types import Mode
 
     runtime = (build or build_runtime)()
-    runtime.boot()
     settings = runtime.registry.get("settings")
+    lock = Path(settings.data_dir) / "alfred.lock"
+    acquire_lock(lock)
+    runtime.boot()
     runtime.registry.register("toast", toast or send_toast)
     stop = stop_event or threading.Event()
     if stop_event is None:
@@ -70,6 +113,7 @@ def run(build=None, stop_event: threading.Event | None = None, toast=None) -> No
         runtime.stop_workers()
         runtime.registry.get("sampler").close()
         runtime.registry.get("heartbeat").stop()
+        release_lock(lock)
 
 
 def main(argv: list[str] | None = None) -> int:

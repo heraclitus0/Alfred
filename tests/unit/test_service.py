@@ -56,3 +56,15 @@ def test_notifications_use_toast_when_service_registered(runtime, capsys):
     runtime.registry.register("toast", lambda title, msg: shown.append(msg) or True)
     runtime.registry.get("proactive").notify("hello there")
     assert shown == ["hello there"] and "[ALFRED]" not in capsys.readouterr().out
+
+
+def test_lock_blocks_a_second_instance_and_replaces_stale_ones(tmp_path):
+    lock = tmp_path / "alfred.lock"
+    service.acquire_lock(lock)
+    lock.write_text("1")                      # pid 1 is alive on this box
+    with pytest.raises(AlfredError, match="already running"):
+        service.acquire_lock(lock)
+    lock.write_text("999999999")              # no such process: stale
+    service.acquire_lock(lock)
+    service.release_lock(lock)
+    assert not lock.exists()
