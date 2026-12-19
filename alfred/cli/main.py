@@ -1,17 +1,28 @@
 from __future__ import annotations
+
 from alfred.app import build_runtime
 from alfred.cli.interactive_shell import AlfredShell
+
+OBSERVE_NOTICE = (
+    "Observation is ON. Alfred records, on this machine only: the app in focus, its window title "
+    "(emails and long numbers redacted), idle time, Wi-Fi name and power state.\n"
+    "It never records keystrokes or screen contents. 'observe pause' pauses it, "
+    "'forget yes' deletes everything it has learned."
+)
 
 
 def main() -> None:
     runtime = build_runtime()
     runtime.boot()
-
+    settings = runtime.registry.get("settings")
+    if settings.observe:
+        print(OBSERVE_NOTICE)
     heartbeat = runtime.registry.get("heartbeat")
     heartbeat.start()
-
+    runtime.start_workers()
     try:
-        shell = AlfredShell(runtime)
-        shell.run()
+        AlfredShell(runtime).run()
     finally:
+        runtime.stop_workers()
+        runtime.registry.get("sampler").close()
         heartbeat.stop()

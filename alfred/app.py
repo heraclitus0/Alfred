@@ -25,9 +25,13 @@ from alfred.notifications.manager import NotificationManager
 from alfred.watchers.manager import WatcherManager
 from alfred.user_model.primary_core import PrimaryCore
 from alfred.core.heartbeat import Heartbeat
+from alfred.observer.probes import default_probe
+from alfred.observer.privacy import Privacy
+from alfred.observer.sampler import ActivitySampler
+from alfred.observer.store import ActivityStore
 
 
-def build_runtime(settings: Settings | None = None) -> AlfredRuntime:
+def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime:
     load_dotenv()
     settings = settings or Settings.from_env()
     db = Database(settings.db_path)
@@ -82,6 +86,19 @@ def build_runtime(settings: Settings | None = None) -> AlfredRuntime:
         llm_client=llm_client,
     )
     
+
+    store = ActivityStore(db)
+    privacy = Privacy(settings.title_mode, settings.redact_patterns, settings.blocked_apps)
+    sampler = ActivitySampler(
+        probe or default_probe(), privacy, store,
+        idle_threshold=settings.idle_threshold_seconds,
+        max_gap=max(60.0, settings.sample_seconds * 4),
+    )
+    runtime.registry.register("activity_store", store)
+    runtime.registry.register("privacy", privacy)
+    runtime.registry.register("sampler", sampler)
+    if settings.observe:
+        runtime.add_worker("observer", settings.sample_seconds, sampler.poll)
 
     heartbeat = Heartbeat(
         interval_seconds=30,

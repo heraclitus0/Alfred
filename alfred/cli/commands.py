@@ -86,6 +86,49 @@ def _approve(runtime, arg: str) -> str:
     return f"Approved and recorded: {arg}"
 
 
+def _fmt_duration(seconds: float) -> str:
+    minutes = int(seconds // 60)
+    return f"{minutes // 60}h{minutes % 60:02d}m" if minutes >= 60 else f"{minutes}m"
+
+
+@command("observe", "observe [status|pause|resume]: control activity recording")
+def _observe(runtime, arg: str) -> str:
+    privacy = runtime.registry.get("privacy")
+    store = runtime.registry.get("activity_store")
+    if arg == "pause":
+        privacy.paused = True
+        runtime.registry.get("sampler").close()
+        return "Observation paused. Nothing is being recorded."
+    if arg == "resume":
+        privacy.paused = False
+        return "Observation resumed."
+    state = "PAUSED" if privacy.paused else "on"
+    return (f"Observation {state}. {store.count()} focus segments stored locally; "
+            f"titles: {privacy.title_mode}.")
+
+
+@command("today", "what Alfred saw you use today")
+def _today(runtime, arg: str) -> str:
+    import datetime
+    midnight = datetime.datetime.combine(datetime.date.today(), datetime.time.min).timestamp()
+    totals: dict[str, float] = {}
+    for seg in runtime.registry.get("activity_store").since(midnight):
+        totals[seg.app] = totals.get(seg.app, 0.0) + seg.duration
+    if not totals:
+        return "Nothing recorded today yet."
+    ranked = sorted(totals.items(), key=lambda kv: -kv[1])[:8]
+    return "\n".join(f"  {app:<20} {_fmt_duration(sec)}" for app, sec in ranked)
+
+
+@command("forget", "forget yes: delete all recorded activity and learned habits")
+def _forget(runtime, arg: str) -> str:
+    if arg != "yes":
+        return "This deletes everything Alfred has recorded about your activity. Run 'forget yes' to confirm."
+    runtime.registry.get("sampler").close()
+    removed = runtime.registry.get("activity_store").delete_all()
+    return f"Deleted {removed} recorded segments."
+
+
 @command("tick", "run background loops once")
 def _tick(runtime, arg: str) -> str:
     runtime.loops.run_once()
