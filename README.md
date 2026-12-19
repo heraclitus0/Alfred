@@ -74,6 +74,21 @@ It starts in `learn` (silent), or in `suggest` if that was your last choice (rem
 Suggestions appear as Windows toasts; if a toast cannot be shown they are printed instead.
 Only one instance should run at a time.
 
+## Talking to Alfred
+
+Type a normal sentence instead of a command and Alfred answers through the local model:
+
+```
+alfred[learn]> how much time did I spend in Excel this week?
+alfred[learn]> and yesterday?              <- follow-ups work (short memory, this session only)
+alfred[learn]> open chrome for me          <- queued; nothing opens until you type: go 1
+```
+
+Anything that is not a command and has two or more words (or ends with `?`) is a conversation; a single
+mistyped word gets a "did you mean" hint. `reset` clears the conversation. Chat is read-only: opening an
+app, file or folder is only ever *queued* for your `go`. If the model is not running you get a clear
+message and every command still works. `stop` halts chat as well.
+
 ## Commands
 
 Type `help` in the shell. Main ones:
@@ -93,6 +108,7 @@ Type `help` in the shell. Main ones:
 | `reflect` | Ask the model for suggestions from your habit summary (apps and percentages only) |
 | `consult`, `world` | Ask the model about a topic; threads continue across sessions |
 | `improve <target>`, `approve <target>` | Draft a self-improvement in a sandbox; applied only after you approve |
+| `reset` | Clear the conversation memory |
 | `ask <question>` | Ask about your own work in plain words ("how long in Excel this week?"). Read-only tools, local model |
 | `review [today\|yesterday\|week]`, `brief` | Exact time review; morning brief with where you left off |
 | `resume` | Queue reopening the projects/documents from your last work session |
