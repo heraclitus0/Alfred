@@ -22,6 +22,11 @@ def _bool(value: str | None, default: bool) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _default_roots() -> tuple[str, ...]:
+    home = Path.home()
+    return tuple(str(home / name) for name in ("Desktop", "Documents", "Downloads") if (home / name).is_dir())
+
+
 def _list(value: str | None, default: tuple[str, ...]) -> tuple[str, ...]:
     if value is None:
         return default
@@ -64,6 +69,14 @@ class Settings:
     quiet_start_hour: int = 23                  # no automatic launches in quiet hours
     quiet_end_hour: int = 7
 
+    # heartbeat: its autonomous "thoughts" call the model, so they are off unless you ask
+    heartbeat_think: bool = False
+    heartbeat_seconds: int = 60
+
+    # assistant
+    file_roots: tuple[str, ...] = ()            # folders the assistant may search and open from
+    agent_max_steps: int = 5
+
     extras: dict = field(default_factory=dict)
 
     @classmethod
@@ -87,5 +100,10 @@ class Settings:
             retention_days=int(e.get("ALFRED_RETENTION_DAYS", "90")),
             home_ssid=(e.get("ALFRED_HOME_SSID") or None),
             max_autonomy=e.get("ALFRED_MAX_AUTONOMY", "auto").strip().lower(),
+            heartbeat_think=_bool(e.get("ALFRED_HEARTBEAT_THINK"), False),
+            heartbeat_seconds=int(e.get("ALFRED_HEARTBEAT_SECONDS", "60")),
+            file_roots=(tuple(p for p in e["ALFRED_FILE_ROOTS"].split(os.pathsep) if p.strip())
+                        if "ALFRED_FILE_ROOTS" in e else _default_roots()),
+            agent_max_steps=int(e.get("ALFRED_AGENT_MAX_STEPS", "5")),
             auto_after_accepts=int(e.get("ALFRED_AUTO_AFTER_ACCEPTS", "5")),
         )

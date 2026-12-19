@@ -214,6 +214,86 @@ def _forget(runtime, arg: str) -> str:
     return f"Deleted {removed} recorded segments."
 
 
+@command("ask", "ask <question>: ask about your own work in plain words (local model; read-only)")
+def _ask(runtime, arg: str) -> str:
+    if not arg:
+        return "Ask something, for example: ask how much time did I spend in Excel this week?"
+    return runtime.registry.get("assistant").ask(arg)
+
+
+@command("review", "review [today|yesterday|week]: how your time was spent")
+def _review(runtime, arg: str) -> str:
+    import time
+    from alfred.assistant import briefings
+    store = runtime.registry.get("activity_store")
+    if arg in ("week", "7d"):
+        return briefings.weekly_review(store, time.time())
+    return briefings.daily_review(store, time.time(), arg or "today")
+
+
+@command("brief", "morning brief: yesterday, where you left off, what you usually open")
+def _brief(runtime, arg: str) -> str:
+    import time
+    from alfred.assistant import briefings
+    return briefings.morning_brief(runtime.registry.get("activity_store"), runtime.registry.get("habits"), time.time())
+
+
+@command("resume", "reopen the projects and documents from your last work session (asks first)")
+def _resume(runtime, arg: str) -> str:
+    import time
+    from alfred.assistant import briefings
+    reg = runtime.registry
+    plan = briefings.resume_plan(reg.get("activity_store"), reg.get("files"), reg.get("launcher"),
+                                 reg.get("settings"), time.time())
+    toolbox = reg.get("toolbox")
+    lines = [f"Last session: {plan.label}"] if plan.label else []
+    for item in plan.items:
+        pid = toolbox.queue_open(item.path, item.app)
+        lines.append(f"  [{pid}] {item.description}" + (f" (in {item.app})" if item.app else ""))
+    lines += [f"  - {note}" for note in plan.notes]
+    if plan.items:
+        lines.append("Nothing is open yet. 'go <n>' to open one, 'go all' for all, 'skip <n>' to drop one.")
+    return "\n".join(lines) or "Nothing to resume yet."
+
+
+@command("actions", "list actions waiting for your OK")
+def _actions(runtime, arg: str) -> str:
+    return runtime.registry.get("actions").describe()
+
+
+@command("go", "go <n|all>: approve and run a waiting action")
+def _go(runtime, arg: str) -> str:
+    queue = runtime.registry.get("actions")
+    if arg == "all":
+        waiting = [p.id for p in queue.pending()]
+        if not waiting:
+            return "No actions are waiting."
+        return "\n".join(_run_one(queue, pid) for pid in waiting)
+    return _run_one(queue, _action_number(arg))
+
+
+def _action_number(arg: str) -> int:
+    try:
+        return int(arg)
+    except ValueError:
+        raise AlfredError("Give the action number, for example: go 1") from None
+
+
+def _run_one(queue, pid: int) -> str:
+    try:
+        return queue.go(pid)
+    except AlfredError as exc:
+        return f"[{pid}] not done: {exc}"
+
+
+@command("skip", "skip <n|all>: drop a waiting action")
+def _skip(runtime, arg: str) -> str:
+    queue = runtime.registry.get("actions")
+    if arg == "all":
+        return "\n".join(queue.skip(p.id) for p in queue.pending()) or "No actions are waiting."
+    return queue.skip(_action_number(arg))
+
+
 @command("tick", "run background loops once")
 def _tick(runtime, arg: str) -> str:
     runtime.loops.run_once()

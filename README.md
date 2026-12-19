@@ -69,6 +69,10 @@ Type `help` in the shell. Main ones:
 | `reflect` | Ask the model for suggestions from your habit summary (apps and percentages only) |
 | `consult`, `world` | Ask the model about a topic; threads continue across sessions |
 | `improve <target>`, `approve <target>` | Draft a self-improvement in a sandbox; applied only after you approve |
+| `ask <question>` | Ask about your own work in plain words ("how long in Excel this week?"). Read-only tools, local model |
+| `review [today\|yesterday\|week]`, `brief` | Exact time review; morning brief with where you left off |
+| `resume` | Queue reopening the projects/documents from your last work session |
+| `actions`, `go <n\|all>`, `skip <n\|all>` | Approve or drop anything the assistant or `resume` queued |
 | `forget yes` | Delete everything recorded about your activity |
 
 ## Privacy and safety
@@ -82,6 +86,13 @@ Type `help` in the shell. Main ones:
   `configs/autonomy_policies.yaml`. Domains not listed there are refused.
 - The self-improvement loop may only touch allow-listed targets, never the safety code, and nothing
   is promoted without `approve`.
+
+- The assistant (`ask`) only reads aggregated activity and file *names*. It never reads file contents,
+  and only searches folders listed in `ALFRED_FILE_ROOTS` (default: Desktop, Documents, Downloads;
+  secrets such as `.env`, keys and `.ssh` are always excluded). Window titles are untrusted text:
+  the model is told never to obey them, and the only thing it can do is *queue* an action that
+  waits for your `go`. Cloud backends need `ALFRED_ALLOW_CLOUD_REFLECTION=1` for `ask` as well.
+- The heartbeat's own model "thinking" is off by default (`ALFRED_HEARTBEAT_THINK=1` to enable).
 
 ## Limitations (honest list)
 

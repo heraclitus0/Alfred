@@ -24,7 +24,9 @@ class Heartbeat:
         ollama_url: str = "http://localhost:11434/api/generate",
         ollama_model: str = "llama3.2",
         memory=None,
+        think: bool = True,
     ) -> None:
+        self.think = think   # autonomous thoughts call the model, so they can be switched off
         self.interval = interval_seconds
         self.on_tick = on_tick
         self.on_tap = on_tap
@@ -144,7 +146,7 @@ class Heartbeat:
                 self._print_tap(f"tick error: {e}")
 
         # autonomous thought
-        if self._tick_count % self._speak_every == 0:
+        if self.think and self._tick_count % self._speak_every == 0:
             thought = self._generate_thought()
             if thought and not thought.startswith("["):
                 self._last_thoughts.append(thought)
@@ -157,7 +159,7 @@ class Heartbeat:
                     self.on_tap(thought)
 
         # periodic pattern detection
-        if self._tick_count % self._pattern_every == 0 and self.memory:
+        if self.think and self._tick_count % self._pattern_every == 0 and self.memory:
             self._run_pattern_detection()
 
     def _run_pattern_detection(self) -> None:

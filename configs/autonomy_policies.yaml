@@ -15,6 +15,15 @@ domains:
   habit_reflection:
     sensitivity: low
     approval: false
+  assistant_query:
+    sensitivity: low
+    approval: false
+  file_search:
+    sensitivity: low
+    approval: false
+  assistant_action:
+    sensitivity: medium
+    approval: true
   app_launch:
     sensitivity: low
     approval: ladder
