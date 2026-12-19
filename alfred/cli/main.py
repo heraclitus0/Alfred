@@ -3,6 +3,7 @@ from __future__ import annotations
 from alfred.app import build_runtime
 from alfred.core.mode_memory import restore_mode
 from alfred.cli.interactive_shell import AlfredShell
+from alfred.exceptions import AlfredError
 
 OBSERVE_NOTICE = (
     "Observation is ON. Alfred records, on this machine only: the app in focus, its window title "
@@ -23,9 +24,16 @@ def main() -> None:
     heartbeat = runtime.registry.get("heartbeat")
     heartbeat.start()
     runtime.start_workers()
+    whatsapp = runtime.registry.get("whatsapp")
+    if settings.whatsapp_enabled:
+        try:
+            whatsapp.start()
+        except AlfredError as exc:
+            print(f"WhatsApp channel not started: {exc}")
     try:
         AlfredShell(runtime).run()
     finally:
+        whatsapp.stop()
         runtime.stop_workers()
         runtime.registry.get("sampler").close()
         heartbeat.stop()

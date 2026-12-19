@@ -38,6 +38,7 @@ from alfred.actions.apps.launcher import AppLauncher
 from alfred.proactive.engine import ProactiveEngine
 from alfred.proactive.gate import ReplayCache, SuggestionGate
 from alfred.assistant.actions import ActionQueue
+from alfred.channels.whatsapp import WhatsAppChannel
 from alfred.assistant.agent import Assistant
 from alfred.assistant.files import FileIndex
 from alfred.assistant.tools import ToolBox
@@ -144,6 +145,13 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
     assistant = Assistant(toolbox, llm_client, settings, guard)
     for name, component in (("actions", queue), ("files", files), ("toolbox", toolbox), ("assistant", assistant), ("settings", settings)):
         runtime.registry.register(name, component)
+
+    def whatsapp_handler(text: str) -> str:
+        from alfred.cli.commands import handle_command
+        return handle_command(runtime, text)
+
+    runtime.registry.register("whatsapp", WhatsAppChannel(
+        whatsapp_handler, settings, notify=lambda m: print(f"\n{m}\nalfred> ", end="", flush=True)))
 
     heartbeat = Heartbeat(
         interval_seconds=settings.heartbeat_seconds,

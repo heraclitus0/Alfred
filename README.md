@@ -89,6 +89,41 @@ near-miss of a real command, like `stauts`, gets a "did you mean" hint. `reset` 
 app, file or folder is only ever *queued* for your `go`. If the model is not running you get a clear
 message and every command still works. `stop` halts chat as well.
 
+## Talking to Alfred from WhatsApp (optional, UNOFFICIAL)
+
+Write `#alfred hello` in your own WhatsApp "(You)" chat (phone or the desktop app on your taskbar) and
+Alfred answers in that chat.
+
+**Risk, read first.** WhatsApp has no official way to do this for a personal number. This uses a small
+Node bridge ([Baileys](https://github.com/WhiskeySockets/Baileys), version pinned) that links to your account
+as a "linked device", like WhatsApp Web. WhatsApp's terms forbid unofficial clients and automation, so your
+number could be banned (unpredictable; a spare number is safer). It is OFF unless you enable it.
+
+Setup, once:
+```
+# install Node.js 20+ from nodejs.org, then:
+cd alfred\channels\whatsapp_bridge
+npm ci --ignore-scripts
+cd ..\..\..
+# in .env:  ALFRED_WHATSAPP=1      (or type 'whatsapp start' in the shell)
+python -m alfred
+```
+The first start prints a QR code: WhatsApp > Settings > Linked devices > Link a device. Then, in your
+"(You)" chat, write `#alfred how long was I in Excel today?`. Replies start with a robot icon.
+`whatsapp status` / `whatsapp stop` control it; to unlink, remove "Alfred" under Linked devices.
+
+What keeps it contained:
+- Only messages in **your own self-chat** that **start with `#alfred`** ever reach Alfred. Other chats and
+  groups are ignored, as are old messages and Alfred's own replies (a reply can never re-trigger it).
+- Allowed from WhatsApp: questions, `review`, `brief`, `today`, `habits`, `suggest`, `score`, `why`,
+  `actions`, `resume`, `status`, `mode learn|suggest`, `stop`. Refused (laptop only): `forget`, `improve`,
+  `approve`, `open`, `mode auto`, `exit` and similar.
+- Opening apps or files is only ever *queued*. Approving with `go <n>` from WhatsApp is off unless you set
+  `ALFRED_WHATSAPP_ALLOW_ACTIONS=1`; otherwise approve at the laptop.
+- Rate limits: at most 60 replies an hour, spaced out, and 20 incoming messages per 10 minutes.
+- Your WhatsApp login lives in `data/whatsapp_auth` (git-ignored). Treat it like a password.
+- It only works while Alfred is running.
+
 ## Commands
 
 Type `help` in the shell. Main ones:
@@ -108,6 +143,7 @@ Type `help` in the shell. Main ones:
 | `reflect` | Ask the model for suggestions from your habit summary (apps and percentages only) |
 | `consult`, `world` | Ask the model about a topic; threads continue across sessions |
 | `improve <target>`, `approve <target>` | Draft a self-improvement in a sandbox; applied only after you approve |
+| `whatsapp [start\|stop\|status]` | Control the optional WhatsApp self-chat channel |
 | `reset` | Clear the conversation memory |
 | `ask <question>` | Ask about your own work in plain words ("how long in Excel this week?"). Read-only tools, local model |
 | `review [today\|yesterday\|week]`, `brief` | Exact time review; morning brief with where you left off |

@@ -14,3 +14,6 @@ data/alfred.lock
 data/*.json
 *.egg-info/
 .pytest_cache/
+alfred/channels/whatsapp_bridge/node_modules/
+data/whatsapp_auth/
+alfred/channels/whatsapp_bridge/auth/

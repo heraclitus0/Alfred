@@ -105,6 +105,12 @@ def run(build=None, stop_event: threading.Event | None = None, toast=None) -> No
         for sig in (signal.SIGINT, signal.SIGTERM):
             signal.signal(sig, lambda *_: stop.set())
     runtime.start_workers()
+    whatsapp = runtime.registry.get("whatsapp")
+    if settings.whatsapp_enabled:
+        try:
+            whatsapp.start()
+        except AlfredError as exc:
+            print(f"WhatsApp channel not started: {exc}")
     runtime.registry.get("heartbeat").start()
     print(f"Alfred is running in the background (mode {runtime.state.mode.name}). Ctrl+C to stop.")
     try:
@@ -112,6 +118,7 @@ def run(build=None, stop_event: threading.Event | None = None, toast=None) -> No
             print("It is learning silently. Use the interactive shell (python -m alfred) and type 'mode suggest' for suggestions.")
         stop.wait()
     finally:
+        whatsapp.stop()
         runtime.stop_workers()
         runtime.registry.get("sampler").close()
         runtime.registry.get("heartbeat").stop()

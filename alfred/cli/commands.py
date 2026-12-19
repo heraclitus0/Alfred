@@ -272,6 +272,20 @@ def _ask(runtime, arg: str) -> str:
     return runtime.registry.get("assistant").ask(arg)
 
 
+@command("whatsapp", "whatsapp [start|stop|status]: talk to Alfred from your own WhatsApp (You) chat (unofficial)")
+def _whatsapp(runtime, arg: str) -> str:
+    channel = runtime.registry.get("whatsapp")
+    if arg == "start":
+        channel.start()
+        return channel.status()
+    if arg == "stop":
+        channel.stop()
+        return "WhatsApp channel stopped."
+    if arg in ("", "status"):
+        return channel.status()
+    raise AlfredError("Use: whatsapp start | stop | status")
+
+
 @command("reset", "forget the current conversation (activity data is untouched)")
 def _reset(runtime, arg: str) -> str:
     runtime.registry.get("assistant").reset()

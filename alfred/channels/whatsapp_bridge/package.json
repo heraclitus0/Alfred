@@ -1,0 +1,14 @@
+{
+  "name": "alfred-whatsapp-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local bridge between Alfred and your own WhatsApp self-chat. Unofficial: see README.",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.2.4",
+    "pino": "9.5.0",
+    "qrcode-terminal": "0.12.0"
+  }
+}

@@ -78,6 +78,12 @@ class Settings:
     file_roots: tuple[str, ...] = ()            # folders the assistant may search and open from
     agent_max_steps: int = 5
 
+    # WhatsApp self-chat channel (UNOFFICIAL: see README). Off unless you turn it on.
+    whatsapp_enabled: bool = False
+    whatsapp_allow_actions: bool = False        # may 'go <n>' be sent from WhatsApp? default: only at the laptop
+    whatsapp_trigger: str = "#alfred"
+    node_path: str = "node"
+
     extras: dict = field(default_factory=dict)
 
     @classmethod
@@ -106,6 +112,10 @@ class Settings:
             file_roots=(tuple(p for p in e["ALFRED_FILE_ROOTS"].split(os.pathsep) if p.strip())
                         if "ALFRED_FILE_ROOTS" in e else _default_roots()),
             agent_max_steps=int(e.get("ALFRED_AGENT_MAX_STEPS", "5")),
+            whatsapp_enabled=_bool(e.get("ALFRED_WHATSAPP"), False),
+            whatsapp_allow_actions=_bool(e.get("ALFRED_WHATSAPP_ALLOW_ACTIONS"), False),
+            whatsapp_trigger=(e.get("ALFRED_WHATSAPP_TRIGGER") or "#alfred").strip(),
+            node_path=(e.get("ALFRED_NODE") or "node").strip(),
             auto_after_accepts=int(e.get("ALFRED_AUTO_AFTER_ACCEPTS", "5")),
             max_suggestions_per_hour=int(e.get("ALFRED_MAX_SUGGESTIONS_PER_HOUR", "3")),
         )
