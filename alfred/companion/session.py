@@ -10,6 +10,7 @@ What it does and does not do (also shown in the window):
 from __future__ import annotations
 
 import importlib.util
+import os
 import queue
 import threading
 import time
@@ -213,7 +214,8 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
     owner = runtime.registry.get("owner") if runtime.registry.has("owner") else None
     heard: queue.Queue[str] = queue.Queue()
     stop = threading.Event()
-    state = {"status": "Say 'hi Alfred'", "you": "", "alfred": "", "muted": 0, "busy": False, "problem": ""}
+    show_heard = os.environ.get("ALFRED_SHOW_HEARD", "1") != "0"
+    state = {"heard": "", "status": "Say 'hi Alfred'", "you": "", "alfred": "", "muted": 0, "busy": False, "problem": ""}
 
     def listener() -> None:
         state["status"] = "Loading the speech model (first time downloads it)..."
@@ -244,6 +246,10 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
                 time.sleep(0.5)
                 continue
             if text and not state["busy"] and epoch == state["muted"]:   # drop anything heard while Alfred was talking
+                mine = companion.relevant(text)
+                if show_heard:                                         # on this screen only; never saved
+                    print(f'[heard] "{text}"' + ("" if mine else "   (not for me: say 'hi Alfred' first)"), flush=True)
+                    state["heard"] = ("Heard: " if mine else "Not for me: ") + text
                 heard.put(text)
 
     def brain() -> None:
@@ -298,6 +304,8 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
                 continue
             shared.push(frame)
             lines = [state["status"]]
+            if state["heard"]:
+                lines += _wrap(state["heard"], lines=1)
             if state["you"]:
                 lines += _wrap("You: " + state["you"], lines=1)
             if state["alfred"]:

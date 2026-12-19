@@ -67,6 +67,9 @@ def record_until_silence(max_seconds: float = 10.0):
     return np.concatenate(chunks)
 
 
+HINT_PROMPT = "Hi Alfred. Hey Alfred, open Netflix. Alfred, play music on Spotify. Alfred, can you see me?"   # teaches it the name
+
+
 class WhisperTranscriber:
     def __init__(self, model: str | None = None, language: str | None = None) -> None:
         self.model_name = model or os.environ.get("ALFRED_VOICE_MODEL", "tiny.en")
@@ -86,7 +89,8 @@ class WhisperTranscriber:
     def __call__(self, audio) -> str:
         if self._model is None:
             self.preload()
-        segments, _ = self._model.transcribe(audio, language=self.language, vad_filter=True, beam_size=1)
+        segments, _ = self._model.transcribe(audio, language=self.language, vad_filter=True, beam_size=1,
+                                             initial_prompt=HINT_PROMPT)
         return " ".join(s.text.strip() for s in segments).strip()
 
 

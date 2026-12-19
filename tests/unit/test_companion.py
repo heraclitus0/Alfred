@@ -12,12 +12,13 @@ from alfred.presence.owner import NO_FACE, OWNER, STRANGER, Verdict
 
 @pytest.mark.parametrize("said,rest", [
     ("hi alfred", ""), ("Hey Alford, open youtube", "open youtube"), ("alfred play lofi", "play lofi"),
-    ("good morning Alfred", ""), ("Hello Alfrid what is entropy?", "what is entropy"), ("ok hi alfred open netflix", "open netflix")])
+    ("good morning Alfred", ""), ("Hello Alfrid what is entropy?", "what is entropy"), ("ok hi alfred open netflix", "open netflix"),
+    ("hey al fred open netflix", "open netflix"), ("hi offered", ""), ("Hi Alford.", "")])
 def test_wake_phrases_are_found_even_when_the_name_is_misheard(said, rest):
     assert wake_remainder(said) == rest
 
 
-@pytest.mark.parametrize("said", ["hello there", "make alfredo sauce tonight", "open youtube", "this is a manifred", "hi"])
+@pytest.mark.parametrize("said", ["hello there", "make alfredo sauce tonight", "open youtube", "this is a manifred", "hi", "I will fred"])
 def test_other_speech_is_not_for_alfred(said):
     assert wake_remainder(said) is None
 

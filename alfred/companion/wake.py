@@ -9,10 +9,13 @@ import re
 
 GREETINGS = {"hi", "hey", "hello", "hay", "hai", "yo", "ok", "okay", "good", "morning", "evening", "afternoon", "night"}
 NAME = "alfred"
+ALIASES = {"offered", "allfred", "olfred", "alford", "alfrid", "alfread", "elfred", "alfrad"}   # common mis-hearings
 
 
 def _is_name(word: str) -> bool:
     word = re.sub(r"[^a-z]", "", word.lower())
+    if word in ALIASES:
+        return True
     return len(word) >= 5 and difflib.SequenceMatcher(None, word, NAME).ratio() >= 0.8
 
 
@@ -24,6 +27,8 @@ def wake_remainder(text: str) -> str | None:
         i += 1
     if i < len(words) and _is_name(words[i]):
         return " ".join(words[i + 1:]).strip(" ,.!?:;-")
+    if i + 1 < len(words) and _is_name(words[i] + words[i + 1]):          # "Al Fred", "I'll Fred"
+        return " ".join(words[i + 2:]).strip(" ,.!?:;-")
     return None
 
 
