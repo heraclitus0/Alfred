@@ -28,13 +28,15 @@ observe  ->  learn  ->  act
 
 ### Modes
 
-| Key | Mode | Behaviour |
+| Command | Internal mode | Behaviour |
 |---|---|---|
 | (start) | PASSIVE | Observes and learns silently |
-| `777` | MONITORING | Suggests, never opens anything by itself |
-| `888` | ACTIVE | Suggests, and opens apps you granted automatic opening for (not in quiet hours) |
-| `999` | PASSIVE | Back to silent |
-| `666` | HALT | Kill switch: stops everything, blocks every action |
+| `mode learn` | PASSIVE | Back to silent (old code `999`) |
+| `mode suggest` | MONITORING | Suggests, never opens anything by itself (`777`) |
+| `mode auto` | ACTIVE | Suggests, and opens apps you granted automatic opening for, not in quiet hours (`888`) |
+| `stop` | HALT | Kill switch: stops everything, blocks every action (`666`) |
+
+The prompt shows the current mode, for example `alfred[suggest]>`.
 
 ## Quick start
 
@@ -71,6 +73,7 @@ Type `help` in the shell. Main ones:
 
 | Command | What it does |
 |---|---|
+| `mode [learn\|suggest\|auto]`, `stop` | Show or change what Alfred may do; `stop` is the kill switch. `777/888/999/666` still work |
 | `observe [pause\|resume]` | Check, pause or resume recording |
 | `today` | What you used today |
 | `habits` | Routines learned so far |

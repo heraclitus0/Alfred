@@ -22,37 +22,70 @@ def command(name: str, help_text: str) -> Callable[[Handler], Handler]:
     return register
 
 
-@command("888", "set ACTIVE mode")
-def _active(runtime, arg: str) -> str:
-    runtime.modes.set_mode(Mode.ACTIVE)
-    remember_mode(runtime, Mode.ACTIVE)
-    return "Alfred set to ACTIVE"
+MODE_WORDS = {
+    "learn": (Mode.PASSIVE, "LEARN: watching and learning silently, no suggestions"),
+    "suggest": (Mode.MONITORING, "SUGGEST: suggestions only, never opens apps by itself"),
+    "auto": (Mode.ACTIVE, "AUTO: suggests, and opens apps you have approved for automatic opening"),
+}
+MODE_NAMES = {Mode.PASSIVE: "learn", Mode.MONITORING: "suggest", Mode.ACTIVE: "auto",
+              Mode.HALT: "halted", Mode.OFF: "off"}
 
 
-@command("777", "set MONITORING mode: suggest only, never open apps by itself")
-def _monitoring(runtime, arg: str) -> str:
-    runtime.modes.set_mode(Mode.MONITORING)
-    remember_mode(runtime, Mode.MONITORING)
-    return "Alfred set to MONITORING (suggestions only)"
+def mode_name(runtime) -> str:
+    return MODE_NAMES.get(runtime.state.mode, str(runtime.state.mode))
 
 
-@command("999", "set PASSIVE mode")
-def _passive(runtime, arg: str) -> str:
-    runtime.modes.set_mode(Mode.PASSIVE)
-    remember_mode(runtime, Mode.PASSIVE)
-    return "Alfred set to PASSIVE"
+def _switch(runtime, word: str) -> str:
+    mode, text = MODE_WORDS[word]
+    runtime.modes.set_mode(mode)
+    remember_mode(runtime, mode)
+    return f"Mode is now {text}"
 
 
-@command("666", "HALT: kill switch, stops everything")
-def _halt(runtime, arg: str) -> str:
+@command("mode", "mode [learn|suggest|auto]: show or change what Alfred may do")
+def _mode(runtime, arg: str) -> str:
+    word = arg.lower()
+    if not word:
+        lines = [f"Current mode: {mode_name(runtime)}"]
+        lines += [f"  mode {w:<8} {text}" for w, (_, text) in MODE_WORDS.items()]
+        lines.append("  stop         HALT everything (kill switch)")
+        return "\n".join(lines)
+    if word not in MODE_WORDS:
+        raise AlfredError("Choose one of: learn, suggest, auto. ('stop' halts everything.)")
+    return _switch(runtime, word)
+
+
+@command("stop", "HALT: kill switch, stops everything")
+def _stop(runtime, arg: str) -> str:
     runtime.halt()
-    return "Alfred halted"
+    return "Alfred halted. Restart it to continue."
+
+
+# Old numeric codes still work.
+@command("888", "same as: mode auto")
+def _active(runtime, arg: str) -> str:
+    return _switch(runtime, "auto")
+
+
+@command("777", "same as: mode suggest")
+def _monitoring(runtime, arg: str) -> str:
+    return _switch(runtime, "suggest")
+
+
+@command("999", "same as: mode learn")
+def _passive(runtime, arg: str) -> str:
+    return _switch(runtime, "learn")
+
+
+@command("666", "same as: stop")
+def _halt(runtime, arg: str) -> str:
+    return _stop(runtime, arg)
 
 
 @command("status", "runtime status")
 def _status(runtime, arg: str) -> str:
     from alfred.cli.renderers import render_status
-    return render_status(runtime.status())
+    return f"{render_status(runtime.status())}\nmode in words: {mode_name(runtime)}"
 
 
 @command("open-chatgpt", "open ChatGPT in the browser [topic]")

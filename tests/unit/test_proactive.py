@@ -296,7 +296,7 @@ def test_cli_flow_with_a_fake_laptop(settings, monkeypatch):
     assert "No feedback yet" in handle_command(rt, "trust")
     assert "Give the suggestion number" in handle_command(rt, "accept abc")
     assert "Cannot do that" in handle_command(rt, "accept 7")
-    assert "MONITORING" in handle_command(rt, "777")
+    assert "SUGGEST" in handle_command(rt, "777")
     assert "Cannot do that" in handle_command(rt, "reflect")        # no routines yet
     handle_command(rt, "666")
     assert "halted" in handle_command(rt, "open code").lower()
