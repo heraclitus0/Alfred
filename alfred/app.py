@@ -153,8 +153,14 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
     queue = ActionQueue()
     files = FileIndex(settings.file_roots)
     context = ContextStore(db, retention_days=settings.context_retention_days)
-    retriever = Retriever(context, store, retention_days=settings.context_retention_days, top_k=settings.rag_top_k)
+    vectors = None
+    if settings.backend == "ollama" and settings.embed_model:
+        from alfred.memory.vectors import OllamaEmbedder, VectorStore
+        vectors = VectorStore(settings.data_dir / "memory_vectors.db", OllamaEmbedder(settings.embed_model, settings.ollama_url))
+    retriever = Retriever(context, store, retention_days=settings.context_retention_days, top_k=settings.rag_top_k, vectors=vectors)
     runtime.registry.register("context", context)
+    from alfred.memory.selffacts import build_facts
+    retriever.extra = lambda: build_facts(runtime)
     runtime.registry.register("retriever", retriever)
     runtime.add_worker("context_purge", 3600, context.purge)
     toolbox = ToolBox(store, files, launcher, queue, guard, retriever=retriever)

@@ -213,6 +213,21 @@ change modes, desktop allow, shortcuts) still have to be typed, not spoken. It d
 
 Not verified by me: real camera, microphone, Whisper accuracy and speech on your machine (tested with fakes).
 
+## No more 'hi Alfred', no more guessing
+
+- **Just talk.** Once the face check is on, Alfred answers any *request or question* it hears while it sees you (and only you).
+  Chat with other people in the room, 'um', and the 'Thank you.' that speech models invent from silence are ignored; anyone else's
+  voice gets silence, not an answer. After a request it keeps listening for 30 seconds so you can talk naturally. `companion listen
+  wake | always | auto` changes it (auto = just talk when the face check is on, otherwise say 'hi Alfred').
+- **Keys in the camera window:** **Q** quit, **S** silence, **T** back to the text prompt (also: say "switch to text mode"),
+  **E** set up face recognition right there: downloads the face models, learns your face from the live picture, tests it and
+  switches it on. Typed alternative: `vision quickstart`.
+- **Memory that does not make things up.** Three layers: (1) word search + *meaning* search over your recent conversation and
+  activity (`ollama pull nomic-embed-text` once; stored as numbers in `data/memory_vectors.db`, deleted with the memory after
+  10 days; if the model is missing, word search alone is used); (2) facts about Alfred itself, rebuilt from its real state on every
+  question ('camera is OFF right now', 'cannot read your expression'); (3) a checker that rejects answers claiming durations,
+  names or camera/microphone states that the records do not support, and shows the real records instead.
+
 ## Reminders, timers and `doctor`
 
     remind me in 10 minutes to stretch      set a timer for 5 minutes      remind me at 6:30pm to call mom

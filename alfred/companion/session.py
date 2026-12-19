@@ -17,7 +17,7 @@ import time
 from collections import deque
 from dataclasses import dataclass, field
 
-from alfred.companion.wake import is_goodbye, is_shutdown, wake_remainder
+from alfred.companion.wake import is_goodbye, is_noise, is_shutdown, is_text_switch, looks_like_request, wake_remainder
 from alfred.exceptions import AlfredError
 
 AWAKE_SECONDS = 30.0
@@ -29,6 +29,7 @@ class Reply:
     say: list[str] = field(default_factory=list)
     quit: bool = False
     heard: str = ""
+    to_text: bool = False
 
 
 class Companion:
@@ -37,6 +38,7 @@ class Companion:
     def __init__(self, runtime, handle=None, clock=time.monotonic, awake_s: float = AWAKE_SECONDS) -> None:
         self.runtime, self.clock, self.awake_s = runtime, clock, awake_s
         self.awake_until = 0.0
+        self.to_text = False
         if handle is None:
             from alfred.cli.commands import handle_command
             handle = handle_command
@@ -46,24 +48,55 @@ class Companion:
     def awake(self) -> bool:
         return self.clock() < self.awake_until
 
+    def listen_mode(self) -> str:
+        """'wake' = only after 'hi Alfred'; 'always' = any request while I am watching; 'auto' (default) = always once the
+        face check is on (so only the recognised owner can be obeyed), otherwise wake word."""
+        try:
+            path = self.runtime.registry.get("settings").data_dir / "listen.txt"
+            mode = path.read_text(encoding="utf-8").strip()
+            return mode if mode in ("wake", "always", "auto") else "auto"
+        except Exception:
+            return "auto"
+
+    def always_on(self) -> bool:
+        mode = self.listen_mode()
+        if mode != "auto":
+            return mode == "always"
+        owner = self._owner()
+        return owner is not None and bool(owner.enabled)
+
     def relevant(self, text: str) -> bool:
         """Is this for Alfred at all? Anything else is dropped before Alfred even pauses its listening."""
-        return bool(text.strip()) and (self.awake or wake_remainder(text) is not None)
+        if not text.strip():
+            return False
+        if wake_remainder(text) is not None:
+            return True
+        if is_noise(text):
+            return False                                    # 'Thank you.' invented from silence, 'um', a lone word
+        return self.awake or (self.always_on() and looks_like_request(text))
+
+    def greeting(self) -> str:
+        owner = self._owner()
+        if owner is not None and not owner.enabled and not owner.enrolled():
+            return "Ready. Press E to set up face recognition so I obey only you. Say hi Alfred to start."
+        return "Ready. Just talk to me." if self.always_on() else "Ready. Say hi Alfred."
 
     def _owner(self):
         return self.runtime.registry.get("owner") if self.runtime.registry.has("owner") else None
 
     def hear(self, text: str) -> Reply:
         text = text.strip()
-        if not text:
-            return Reply()
-        remainder = wake_remainder(text)
-        if remainder is None and not self.awake:
+        if not self.relevant(text):
             return Reply()                                   # not for me: ignored, not kept anywhere
+        remainder = wake_remainder(text)
         woke = remainder is not None
+        cold = not woke and not self.awake                   # picked up without its name and without a conversation going
         command = remainder if woke else text
         if is_shutdown(text):
             return Reply([self._goodbye_and_close()], quit=True, heard=text)
+        if is_text_switch(text):
+            self.awake_until, self.to_text = 0.0, True
+            return Reply(["Switching to the text prompt. Type 'companion' to bring the camera back."], quit=True, to_text=True, heard=text)
         if is_goodbye(command or text):
             self.awake_until = 0.0
             return Reply([FARE_THE_WELL], heard=text)
@@ -73,6 +106,8 @@ class Companion:
             verdict = owner.verify(fresh=woke)               # a new 'hi Alfred' always looks again; follow-ups use the recent look
             if not owner.permits(verdict):
                 self.awake_until = 0.0
+                if cold:
+                    return Reply()                           # someone else talking near the laptop: no reply, no lock-out drama
                 return Reply([owner.refusal(verdict)], heard=text)
         self.awake_until = self.clock() + self.awake_s
         if not command:
@@ -154,7 +189,7 @@ def _wrap(text: str, width: int = 62, lines: int = 3) -> list[str]:
 
 class CvScreen:
     """OpenCV camera + preview window. The window says what is on and what is not recorded."""
-    TITLE = "Alfred (Q = quit, S = silence)"
+    TITLE = "Alfred (Q quit, S silence, T text, E face setup)"
     last_key = 0
 
     def __init__(self, index: int | None = None) -> None:
@@ -180,7 +215,7 @@ class CvScreen:
         shown = frame.copy()
         h = shown.shape[0]
         cv2.rectangle(shown, (0, 0), (shown.shape[1], 26), (0, 0, 0), -1)
-        cv2.putText(shown, "Alfred - camera on, nothing is recorded or saved", (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
+        cv2.putText(shown, "Alfred - camera on, nothing saved | Q quit  S silence  T text  E face", (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1)
         y = h - 12 - 22 * (len(lines) - 1)
         if lines:
             cv2.rectangle(shown, (0, y - 20), (shown.shape[1], h), (0, 0, 0), -1)
@@ -250,7 +285,7 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
             return
         state["status"] = "Say 'hi Alfred'"
         if greet:
-            say_now("Ready. Say hi Alfred.")
+            say_now(companion.greeting())
         while not stop.is_set():
             if state["busy"]:
                 time.sleep(0.15)
@@ -303,6 +338,21 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
                 state["muted"] += 1
                 state["busy"] = False
 
+    def face_setup() -> None:
+        """Key E: download the face models if needed, enrol from the live window, test, switch the face check on."""
+        if owner is None or state.get("setup"):
+            return
+        state["setup"] = True
+        try:
+            say_now("Setting up face recognition. Look straight at the camera and turn your head slightly.")
+            say_now(owner.quickstart(pause=1.0))
+        except AlfredError as exc:
+            say_now(f"I could not set it up: {exc}")
+        except Exception as exc:
+            say_now(f"Face setup failed ({type(exc).__name__}).")
+        finally:
+            state["setup"] = False
+
     reminders = runtime.registry.get("reminders") if runtime.registry.has("reminders") else None
     old_announce = reminders.announce if reminders is not None else None
     if reminders is not None:
@@ -340,8 +390,14 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
                 lines += _wrap("Alfred: " + state["alfred"], lines=2)
             if not screen.show(frame, lines):
                 break
-            if getattr(screen, "last_key", 0) in (ord("s"), ord("S")):
+            key = getattr(screen, "last_key", 0)
+            if key in (ord("s"), ord("S")):
                 voice.stop()                                      # S = be quiet right now
+            elif key in (ord("t"), ord("T")):
+                companion.to_text = True                          # T = back to the typed prompt
+                break
+            elif key in (ord("e"), ord("E")) and not state.get("setup"):
+                threading.Thread(target=face_setup, daemon=True, name="alfred-face-setup").start()
             frames += 1
             if max_frames is not None and frames >= max_frames:
                 break
@@ -358,4 +414,4 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
             owner.camera = old_camera
     if state["problem"]:
         raise AlfredError(state["problem"])
-    return "Camera closed."
+    return "Switched to the text prompt." if companion.to_text else "Camera closed."
