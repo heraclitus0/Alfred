@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from alfred.app import build_runtime
+from alfred.core.mode_memory import restore_mode
 from alfred.cli.interactive_shell import AlfredShell
 
 OBSERVE_NOTICE = (
@@ -15,6 +16,7 @@ OBSERVE_NOTICE = (
 def main() -> None:
     runtime = build_runtime()
     runtime.boot()
+    restore_mode(runtime)
     settings = runtime.registry.get("settings")
     if settings.observe:
         print(OBSERVE_NOTICE)

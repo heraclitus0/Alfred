@@ -61,7 +61,7 @@ python -m alfred.service install    # start automatically at login (a small .cmd
 python -m alfred.service uninstall  # remove it again
 ```
 
-It starts PASSIVE (learns silently). Switch modes from the interactive shell (`python -m alfred`).
+It starts PASSIVE (learns silently), or in MONITORING if that was your last choice (remembered across restarts; ACTIVE and HALT never are). Switch modes from the interactive shell (`python -m alfred`).
 Suggestions appear as Windows toasts; if a toast cannot be shown they are printed instead.
 Only one instance should run at a time.
 

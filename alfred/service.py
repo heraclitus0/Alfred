@@ -89,6 +89,7 @@ def release_lock(lock: Path) -> None:
 
 def run(build=None, stop_event: threading.Event | None = None, toast=None) -> None:
     from alfred.app import build_runtime
+    from alfred.core.mode_memory import restore_mode
     from alfred.notifications.toast import send_toast
     from alfred.types import Mode
 
@@ -97,6 +98,7 @@ def run(build=None, stop_event: threading.Event | None = None, toast=None) -> No
     lock = Path(settings.data_dir) / "alfred.lock"
     acquire_lock(lock)
     runtime.boot()
+    restore_mode(runtime)
     runtime.registry.register("toast", toast or send_toast)
     stop = stop_event or threading.Event()
     if stop_event is None:

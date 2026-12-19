@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Callable
 
 from alfred.exceptions import AlfredError
+from alfred.core.mode_memory import remember_mode
 from alfred.types import ConsultationType, Mode
 
 Handler = Callable[[object, str], str]
@@ -24,18 +25,21 @@ def command(name: str, help_text: str) -> Callable[[Handler], Handler]:
 @command("888", "set ACTIVE mode")
 def _active(runtime, arg: str) -> str:
     runtime.modes.set_mode(Mode.ACTIVE)
+    remember_mode(runtime, Mode.ACTIVE)
     return "Alfred set to ACTIVE"
 
 
 @command("777", "set MONITORING mode: suggest only, never open apps by itself")
 def _monitoring(runtime, arg: str) -> str:
     runtime.modes.set_mode(Mode.MONITORING)
+    remember_mode(runtime, Mode.MONITORING)
     return "Alfred set to MONITORING (suggestions only)"
 
 
 @command("999", "set PASSIVE mode")
 def _passive(runtime, arg: str) -> str:
     runtime.modes.set_mode(Mode.PASSIVE)
+    remember_mode(runtime, Mode.PASSIVE)
     return "Alfred set to PASSIVE"
 
 
