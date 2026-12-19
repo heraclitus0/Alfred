@@ -187,3 +187,53 @@ def test_browser_mode_routes_netflix_requests_to_the_driver_and_off_keeps_the_ol
     assert calls[-2:] == [("login_netflix", {}), ("claude_send", {"q": "hello there"})]
     browser.set_enabled(False)
     assert "Netflix search" in handle_command(runtime, "play dune on netflix")
+
+
+def test_desktop_app_control_asks_once_then_plays_in_the_real_app_not_a_browser(runtime, tmp_path):
+    from alfred.actions.desktop.control import DesktopControl
+    from tests.unit.test_desktop import FakeNetflix, Guard
+    opened, llm = setup(runtime)
+    fake = FakeNetflix()
+    runtime.registry.register("desktop", DesktopControl(Guard(), tmp_path / "d", fake, (), sleep=lambda s: None))
+    browser_calls = []
+    runtime.registry.get("browser").run = lambda *a, **k: browser_calls.append(a) or "browser"
+
+    assert "off" in handle_command(runtime, "click play in netflix")
+    assert "Netflix search" in handle_command(runtime, "play dune on netflix")           # off: old web behaviour, nothing driven
+    assert fake.clicked == []
+
+    assert "Desktop control is ON" in handle_command(runtime, "desktop on")
+    out = handle_command(runtime, "play dune on netflix")
+    assert "desktop allow netflix" in out and fake.clicked == []                         # needs your OK first, nothing clicked
+    assert "may now click" in handle_command(runtime, "desktop allow netflix")
+    out = handle_command(runtime, "again")                                               # the refused request is repeated
+    assert fake.clicked == ["Asha", "Search", "Dune", "Play"] and "Pressed Play" in out
+    assert browser_calls == [] and opened == ["https://www.netflix.com/search?q=dune"]  # no browser, no new web page
+
+    fake.state, fake.clicked = "profiles", []
+    handle_command(runtime, "play top 1 movie in india in netflix")
+    assert fake.clicked == ["Asha", "Movie A", "Play"]
+
+    fake.state, fake.clicked = "title", []
+    assert "Clicked 'Play'" in handle_command(runtime, "click play in netflix")
+    assert "will not click" in handle_command(runtime, "click buy now in netflix")
+    assert "Cannot do that" in handle_command(runtime, "click play in notepad")
+
+
+def test_desktop_commands_cannot_be_given_by_voice_and_unsupported_systems_fall_back(runtime, tmp_path):
+    from alfred.actions.desktop.control import DesktopControl
+    from alfred.voice.voice import voice_allowed
+    from tests.unit.test_desktop import Guard
+
+    class NotWindows:
+        def available(self):
+            return "Desktop control only works on Windows."
+
+    assert not voice_allowed("desktop allow netflix") and not voice_allowed("desktop on")
+    opened, _ = setup(runtime)
+    d = DesktopControl(Guard(), tmp_path / "d", NotWindows(), ())
+    runtime.registry.register("desktop", d)
+    d.set_enabled(True)
+    assert "Netflix search" in handle_command(runtime, "play dune on netflix")           # backend unusable here, so the web page is used
+    assert handle_command(runtime, "desktop on") == "Desktop control only works on Windows."
+    assert "Not usable here" in handle_command(runtime, "desktop status")

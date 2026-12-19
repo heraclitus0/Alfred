@@ -195,6 +195,29 @@ typing action, so they cannot enter a password or card. Off by default. Selector
 Netflix redesigns, put a fixed recipe in `data/browser_recipes.json` (checked the same way). Netflix may not like automation, so
 use it on your own account at your own risk. Not verified against live Netflix by me (tested against a local stand-in site).
 
+## Control the apps on your desktop and taskbar (Netflix, Spotify, anything)
+
+This drives the **real app**, not a browser. `pip install pywinauto` (Windows), then:
+
+    desktop on
+    desktop allow netflix        (once per app; Alfred asks, you type it, then say "again")
+    play top 1 movie on netflix  -> opens the Netflix app, picks the LEFT-MOST profile, opens #1 of the Top 10 row, presses Play
+    play dune on netflix         -> left-most profile, search, first result, Play
+    play lofi on spotify         -> search, first Play button
+    click play in spotify        -> any button, by its name, in any allowed app
+    desktop look <app>           -> lists the buttons I can see (once, not saved) so we can find the right name
+    desktop press <app> <key> / desktop type <app> <text>
+
+How it works: Windows UI Automation, the interface screen readers use. Alfred reads button **names and positions** in
+that app's window only when you ask. It never takes screenshots and never stores what it saw. Safety: only apps you
+allowed; never password managers; never a password/card box; never buttons that pay, send, delete or sign out;
+`desktop ...` commands cannot be given by voice; the kill switch stops it.
+
+Honest limits: I could not test against the live Netflix/Spotify apps (tested against a stand-in with the same layout
+logic). If a step fails Alfred says which one and lists the controls it could see; send me that and I fix the step.
+Netflix's own app shows the Top 10 of your account's country, so "in india" cannot be chosen there. Apps that draw
+everything themselves (some games) expose no button names, so Alfred cannot control them.
+
 ## Talk to Alfred (push-to-talk)
 
 `pip install sounddevice faster-whisper numpy`, then `listen`: the mic is on only until you stop speaking, audio is never saved,

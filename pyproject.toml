@@ -17,6 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 browser = ["playwright>=1.40"]
 voice = ["sounddevice>=0.4", "faster-whisper>=1.0", "numpy>=1.24"]
+desktop = ["pywinauto>=0.6.8"]
 vision = ["opencv-python>=4.8", "numpy>=1.24"]
 
 [project.scripts]
