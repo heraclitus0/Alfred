@@ -23,7 +23,10 @@ def _bool(value: str | None, default: bool) -> bool:
 
 
 def _default_roots() -> tuple[str, ...]:
-    home = Path.home()
+    try:
+        home = Path.home()
+    except (RuntimeError, OSError, KeyError):      # no home directory (a minimal environment): search no folders
+        return ()
     return tuple(str(home / name) for name in ("Desktop", "Documents", "Downloads") if (home / name).is_dir())
 
 

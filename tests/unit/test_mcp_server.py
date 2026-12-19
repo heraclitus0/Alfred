@@ -99,6 +99,7 @@ def test_stdio_loop_survives_garbage(server):
 
 
 def test_real_subprocess_speaks_clean_json_on_stdout(tmp_path):
+    # a deliberately bare environment, like the one some MCP clients launch servers with
     env = {"ALFRED_DATA_DIR": str(tmp_path), "ALFRED_DB_PATH": str(tmp_path / "s.db"), "ALFRED_BACKEND": "stub",
            "PATH": __import__("os").environ.get("PATH", ""), "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")}
     msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
@@ -108,7 +109,7 @@ def test_real_subprocess_speaks_clean_json_on_stdout(tmp_path):
     proc = subprocess.run([sys.executable, "-m", "alfred.mcp_server"], input="\n".join(map(json.dumps, msgs)) + "\n",
                           capture_output=True, text=True, env=env, timeout=60)
     replies = [json.loads(line) for line in proc.stdout.splitlines()]            # every stdout line must be JSON
-    assert [r["id"] for r in replies] == [1, 2, 3]
+    assert [r["id"] for r in replies] == [1, 2, 3], proc.stderr[-800:]
     assert "hello from mcp" in replies[2]["result"]["content"][0]["text"]
 
 
