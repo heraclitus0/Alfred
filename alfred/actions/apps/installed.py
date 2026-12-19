@@ -59,7 +59,9 @@ class InstalledApps:
                  clock: Callable[[], float] = time.time, ttl: float = 600.0,
                  enabled: bool | None = None) -> None:
         self._lister, self._launch, self._pinned_dir, self._clock, self._ttl = lister, launcher, pinned_dir, clock, ttl
-        self._enabled = sys.platform == "win32" if enabled is None else enabled
+        if enabled is None:
+            enabled = sys.platform == "win32" and os.environ.get("ALFRED_INSTALLED_APPS", "1") != "0"
+        self._enabled = enabled
         self._cache: tuple[float, list[InstalledApp]] | None = None
 
     def all(self) -> list[InstalledApp]:
