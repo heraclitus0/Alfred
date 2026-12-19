@@ -149,3 +149,19 @@ def test_open_anything_end_to_end(runtime, tmp_path):
     assert "could not find 'course'" in handle_command(runtime, "open my course")
     assert [a.name for a in launched] == ["Netflix"]
     assert opened == ["https://colab.research.google.com/", "https://example.com/c1"] and llm.prompts == []
+
+
+def test_netflix_requests_from_the_screenshot_never_touch_youtube(runtime):
+    from alfred.actions.apps.installed import InstalledApps
+    opened, llm = setup(runtime)
+    launched = []
+    runtime.registry.get("opener").installed = InstalledApps(
+        lister=lambda: [{"Name": "Netflix", "AppID": "Netflix.App"}], launcher=launched.append, pinned_dir=None, enabled=True)
+    out = handle_command(runtime, "can you play top 1 movie in india in netflix")
+    assert "Top 10 for India" in out and "cannot" in out
+    out = handle_command(runtime, "can you open netflix and play latest movie")
+    assert "Netflix app" in out and "cannot choose a profile" in out and "search netflix for latest movie" in out
+    assert opened == ["https://www.netflix.com/tudum/top10/india"]          # only the Top 10 page; nothing on youtube.com
+    assert [a.name for a in launched] == ["Netflix"] and llm.prompts == []   # the app was launched exactly once
+    assert "Netflix search for 'dune'" in handle_command(runtime, "play dune on netflix")
+    assert opened[-1] == "https://www.netflix.com/search?q=dune"

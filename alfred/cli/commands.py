@@ -455,6 +455,15 @@ def _run_intent(runtime, intent) -> str:
         return web.recent_music().message
     if intent.kind == "search":
         return web.search(intent.arg, intent.extra).message
+    if intent.kind == "play_on":
+        return web.search(intent.arg, intent.extra).message
+    if intent.kind == "netflix_top":
+        return web.netflix_top(intent.arg, intent.extra).message
+    if intent.kind == "play_in_app":
+        # the app was (or is being) opened by the opener; say plainly what Alfred cannot do inside it
+        opened = runtime.registry.get("opener").open(intent.arg, "app")
+        return (f"{opened}\nI cannot choose a profile, search or press play inside the {intent.arg.title()} app "
+                f"(I cannot see or click it). For the website instead, say: search {intent.arg} for {intent.extra}")
     return web.ask_ai(intent.arg, intent.extra).message
 
 
