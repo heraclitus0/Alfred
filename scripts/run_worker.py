@@ -1,5 +1,10 @@
-from alfred.app import build_runtime
+"""Background mode without a shell (same as: python -m alfred.service run)."""
+import sys
+from pathlib import Path
 
-runtime = build_runtime()
-runtime.start_background_loops()
-print("Worker started")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from alfred.service import main  # noqa: E402
+
+if __name__ == "__main__":
+    raise SystemExit(main(["run"]))

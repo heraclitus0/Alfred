@@ -52,7 +52,7 @@ python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 copy .env.example .env          # macOS/Linux: cp
-python scripts/run_cli.py
+python -m alfred            # or: python scripts/run_cli.py
 ```
 
 The language model defaults to a local [Ollama](https://ollama.com) model. Install Ollama, then

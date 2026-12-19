@@ -109,7 +109,7 @@ def run(build=None, stop_event: threading.Event | None = None, toast=None) -> No
     print(f"Alfred is running in the background (mode {runtime.state.mode.name}). Ctrl+C to stop.")
     try:
         if runtime.state.mode == Mode.PASSIVE and settings.observe:
-            print("It is learning silently. Use the interactive shell (python -m alfred) and type 777 for suggestions.")
+            print("It is learning silently. Use the interactive shell (python -m alfred) and type 'mode suggest' for suggestions.")
         stop.wait()
     finally:
         runtime.stop_workers()
