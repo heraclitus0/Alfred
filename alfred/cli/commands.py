@@ -441,6 +441,8 @@ def _run_intent(runtime, intent) -> str:
         offer, playlist = OFFERS[intent.arg]
         runtime.registry.get("followups").ask(f"mood:{playlist}")
         return offer + "  (yes / no)"
+    if intent.kind in ("remind", "reminders_list", "reminders_clear"):
+        return _reminder_reply(runtime, intent)
     if intent.kind == "see_me":
         return _what_i_can_see(runtime, intent.arg)
     if intent.kind == "checkin":
@@ -506,6 +508,23 @@ def _log_action(runtime, message: str) -> None:
     """Keep a line about what Alfred just did, so later questions are answered from fact."""
     if runtime.registry.has("context"):
         runtime.registry.get("context").add("action", message.split("\n")[0], source="alfred")
+
+
+def _reminder_reply(runtime, intent) -> str:
+    import time
+    from alfred.assistant.reminders import parse_reminder, when_text
+    store = runtime.registry.get("reminders")
+    now = time.time()
+    if intent.kind == "reminders_clear":
+        return f"Cleared {store.clear()} reminder(s)."
+    if intent.kind == "reminders_list":
+        items = store.upcoming()
+        return "\n".join(f"{when_text(d['due'], now)}: {d['text']}" for d in items) if items else "You have no reminders set."
+    parsed = parse_reminder(intent.arg, now)
+    if parsed is None:
+        return "I did not catch when. Try: remind me in 10 minutes to stretch"
+    store.add(*parsed)
+    return f"OK, I will remind you {when_text(parsed[0], now)}: {parsed[1]}"
 
 
 def _what_i_can_see(runtime, sense: str) -> str:
@@ -608,6 +627,12 @@ def _companion(runtime, arg: str) -> str:
         return "Face-to-face mode needs:  pip install " + " ".join(gone)
     print("Opening the camera window... say 'hi Alfred'. Press Q or say 'close camera' to come back here.", flush=True)
     return run_companion(runtime)
+
+
+@command("doctor", "doctor: check the model, microphone, camera, face check and app control, and say how to fix what is missing")
+def _doctor(runtime, arg: str) -> str:
+    from alfred.doctor import run_doctor
+    return run_doctor(runtime)
 
 
 @command("browser", "browser [on|off|status|login <site>|send <claude|chatgpt> <prompt>]: let Alfred drive its own browser window")
@@ -754,10 +779,10 @@ def _try_intents(runtime, raw: str):
         if not intents:
             return None
         messages = [_run_intent(runtime, i) for i in intents]
-        if not any(i.kind in ("need_query", "crisis", "feeling", "checkin", "see_me") for i in intents):
+        if not any(i.kind in ("need_query", "crisis", "feeling", "checkin", "see_me", "reminders_list", "reminders_clear") for i in intents):
             follow.remember(intents)                      # 'again' repeats actions, never a question or a sensitive reply
         for intent, message in zip(intents, messages):
-            if intent.kind not in ("need_query", "recall", "about_self", "list_apps", "remember", "crisis", "feeling", "checkin", "see_me"):
+            if intent.kind not in ("need_query", "recall", "about_self", "list_apps", "remember", "crisis", "feeling", "checkin", "see_me", "reminders_list", "reminders_clear"):
                 _log_action(runtime, message)
         return "\n".join(messages)
     except AlfredError as exc:

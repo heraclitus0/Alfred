@@ -213,6 +213,22 @@ change modes, desktop allow, shortcuts) still have to be typed, not spoken. It d
 
 Not verified by me: real camera, microphone, Whisper accuracy and speech on your machine (tested with fakes).
 
+## Reminders, timers and `doctor`
+
+    remind me in 10 minutes to stretch      set a timer for 5 minutes      remind me at 6:30pm to call mom
+    what reminders do i have                clear reminders
+
+Understood by plain code (no model), kept in `data/reminders.json` so a restart does not forget them. When due, Alfred
+prints it, shows a Windows notification and says it aloud (in face-to-face mode it waits for its own mic mute, so it never
+hears itself). If it was off when something came due, it tells you on the next start.
+
+`doctor` checks the language model (is Ollama running? is `ALFRED_MODEL` really installed?), microphone, speech package,
+camera/face models/enrolment, desktop and browser control, and prints the exact command to fix each [XX]. Run it first
+whenever something does not work. In the camera window, **S** silences Alfred mid-sentence; **Q** closes.
+
+Speed: Ollama keeps the model loaded for 30 minutes and Alfred warms it when the camera window opens, so the first answer
+is not the slow one.
+
 ## Control the apps on your desktop and taskbar (Netflix, Spotify, anything)
 
 This drives the **real app**, not a browser. `pip install pywinauto` (Windows), then:

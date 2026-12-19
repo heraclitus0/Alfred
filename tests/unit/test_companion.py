@@ -184,7 +184,7 @@ def test_a_whole_session_with_a_fake_camera_and_microphone():
     c, calls, _ = world(owner)
     screen = FakeScreen(voice)
     shared = SharedCamera()
-    out = run_companion(c.runtime, screen=screen, voice=voice, shared=shared, companion=c, max_frames=2000)
+    out = run_companion(c.runtime, screen=screen, voice=voice, shared=shared, companion=c, max_frames=2000, greet=False)
     assert out == "Camera closed." and screen.opened and screen.closed and voice.stopped
     assert voice.said == ["did: open youtube"] and calls == ["open youtube"]       # the chatter was never answered
     assert owner.camera == "real camera" and voice.speaking is False                  # everything put back
@@ -196,13 +196,35 @@ def test_a_missing_microphone_ends_the_session_with_the_reason():
     voice = FakeVoice([], problem="I could not use the microphone (X).")
     c, _, _ = world()
     with pytest.raises(AlfredError, match="microphone"):
-        run_companion(c.runtime, screen=FakeScreen(voice), voice=voice, companion=c, max_frames=2000)
+        run_companion(c.runtime, screen=FakeScreen(voice), voice=voice, companion=c, max_frames=2000, greet=False)
 
 
 def test_threads_do_not_outlive_the_session():
     before = threading.active_count()
     voice = FakeVoice(["alfred hi"])
     c, _, _ = world()
-    run_companion(c.runtime, screen=FakeScreen(voice), voice=voice, companion=c, max_frames=2000)
+    run_companion(c.runtime, screen=FakeScreen(voice), voice=voice, companion=c, max_frames=2000, greet=False)
     time.sleep(0.2)
     assert threading.active_count() <= before
+
+
+def test_it_greets_at_start_and_speaks_reminders_through_the_same_muted_path():
+    voice = FakeVoice([])
+    reminders = SimpleNamespace(announce=lambda text: None)
+    original = reminders.announce
+    parts = {"reminders": reminders}
+    runtime = SimpleNamespace(registry=SimpleNamespace(has=lambda n: n in parts, get=lambda n: parts[n]))
+    companion = Companion(runtime, handle=lambda rt, t: "x")
+
+    class Screen(FakeScreen):
+        def show(self, frame, lines):
+            self.shown.append(list(lines))
+            time.sleep(0.005)
+            if len(self.shown) == 40:
+                reminders.announce("Reminder: stretch")          # as the reminder thread would, mid-session
+            return len(self.shown) < 150 or not len(voice.said) >= 2
+
+    out = run_companion(runtime, screen=Screen(voice), voice=voice, companion=companion, max_frames=400)
+    assert out == "Camera closed."
+    assert voice.said[0] == "Ready. Say hi Alfred." and "Reminder: stretch" in voice.said
+    assert reminders.announce is original                       # put back afterwards

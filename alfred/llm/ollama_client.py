@@ -24,8 +24,18 @@ class OllamaConsultClient(BaseConsultClient):
         self.timeout = timeout
         self._open = opener
 
+    def warm(self) -> None:
+        """Load the model into memory now (an empty request), so the first real question is not the slow one."""
+        body = json.dumps({"model": self.model, "keep_alive": "30m"}).encode()
+        request = urllib.request.Request(self.url, data=body, headers={"Content-Type": "application/json"})
+        try:
+            with self._open(request, timeout=self.timeout) as response:
+                response.read()
+        except (urllib.error.URLError, OSError, ValueError):
+            pass                                                # not running yet: the real question will say so
+
     def ask(self, prompt: str, thread_id: str | None = None, consultation_type: str | None = None) -> str:
-        payload = {"model": self.model, "prompt": prompt, "stream": False}
+        payload = {"model": self.model, "prompt": prompt, "stream": False, "keep_alive": "30m"}   # stay loaded: no cold start per question
         if consultation_type == "assistant":
             # The assistant protocol is one JSON object per reply. Forcing JSON makes small models
             # (3B) far more reliable, and a low temperature keeps tool choices steady.

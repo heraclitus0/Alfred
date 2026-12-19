@@ -174,7 +174,7 @@ def _speakable(text: str) -> str:
 # What may be run by voice. Everything else must be typed: a sentence you did not mean, or sound from a video
 # playing nearby, must not be able to change settings or erase memory.
 VOICE_COMMANDS = {"status", "today", "brief", "review", "resume", "habits", "suggest", "why", "score", "help", "actions",
-                  "pending", "go", "skip", "stop", "accept", "dismiss", "ask", "consult", "world", "reset", "memory"}
+                  "pending", "go", "skip", "doctor", "stop", "accept", "dismiss", "ask", "consult", "world", "reset", "memory"}
 VOICE_BLOCKED_INTENTS = {"shortcut_add", "shortcut_remove"}
 
 
