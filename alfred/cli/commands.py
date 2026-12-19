@@ -469,10 +469,19 @@ def _run_intent(runtime, intent) -> str:
         return web.recent_music().message
     if intent.kind == "search":
         return web.search(intent.arg, intent.extra).message
+    browser = runtime.registry.get("browser") if runtime.registry.has("browser") else None
+    driving = browser is not None and browser.enabled
     if intent.kind == "play_on":
-        return web.search(intent.arg, intent.extra).message
+        if driving and intent.arg in ("netflix", "spotify"):
+            return browser.run(f"{intent.arg}_play", q=intent.extra)
+        return web.search(intent.arg, intent.extra).message + (_BROWSER_HINT if intent.arg in ("netflix", "spotify") else "")
     if intent.kind == "netflix_top":
-        return web.netflix_top(intent.arg, intent.extra).message
+        if driving:
+            return browser.run("netflix_top", country=intent.arg)
+        return web.netflix_top(intent.arg, intent.extra).message + _BROWSER_HINT
+    if intent.kind == "play_in_app" and driving:
+        return ("I cannot drive the desktop app, so I used it in Alfred's browser instead.\n"
+                + browser.run(f"{intent.arg}_play", q=intent.extra))
     if intent.kind == "play_in_app":
         # the app was (or is being) opened by the opener; say plainly what Alfred cannot do inside it
         opened = runtime.registry.get("opener").open(intent.arg, "app")

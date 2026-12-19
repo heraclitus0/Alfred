@@ -165,3 +165,25 @@ def test_netflix_requests_from_the_screenshot_never_touch_youtube(runtime):
     assert [a.name for a in launched] == ["Netflix"] and llm.prompts == []   # the app was launched exactly once
     assert "Netflix search for 'dune'" in handle_command(runtime, "play dune on netflix")
     assert opened[-1] == "https://www.netflix.com/search?q=dune"
+
+
+def test_browser_mode_routes_netflix_requests_to_the_driver_and_off_keeps_the_old_behaviour(runtime):
+    opened, llm = setup(runtime)
+    browser = runtime.registry.get("browser")
+    calls = []
+    browser.run = lambda name, **kw: calls.append((name, kw)) or f"driven {name}"
+    out = handle_command(runtime, "play dune on netflix")
+    assert "Netflix search" in out and "browser on" in out and calls == []          # off: search page + a hint
+    browser.set_enabled(True)
+    assert handle_command(runtime, "play dune on netflix") == "driven netflix_play"
+    assert handle_command(runtime, "play top 1 movie in india in netflix") == "driven netflix_top"
+    out = handle_command(runtime, "can you open netflix and play latest movie")
+    assert "cannot drive the desktop app" in out and "driven netflix_play" in out
+    assert calls == [("netflix_play", {"q": "dune"}), ("netflix_top", {"country": "india"}), ("netflix_play", {"q": "latest movie"})]
+    assert "Browser control is ON" in handle_command(runtime, "browser status")
+    assert "Use:" in handle_command(runtime, "browser dance")
+    handle_command(runtime, "browser login netflix")
+    handle_command(runtime, "browser send claude hello there")
+    assert calls[-2:] == [("login_netflix", {}), ("claude_send", {"q": "hello there"})]
+    browser.set_enabled(False)
+    assert "Netflix search" in handle_command(runtime, "play dune on netflix")
