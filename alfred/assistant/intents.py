@@ -17,7 +17,7 @@ from alfred.mood.reader import is_crisis, is_feeling_statement
 class Intent:
     kind: str          # open_site | play | play_mood | recent_music | ask_ai | about_self | search | need_query
     #       | open_any | list_apps | shortcut_add | shortcut_remove | remember | recall
-    #       | play_on | play_in_app | netflix_top | desktop_click
+    #       | play_on | play_in_app | netflix_top | desktop_click | see_me
     arg: str = ""
     extra: str = ""    # prompt text, or "newest"
 
@@ -58,6 +58,12 @@ def parse_intent(raw: str) -> Intent | None:
     # ---- someone who may be in danger: always first, always the same careful reply, never the model ----
     if is_crisis(low):
         return Intent("crisis")
+
+    # ---- "can you see me?": answered from real camera state, never by the model ----
+    if re.fullmatch(r"(?:alfred[, ]+)?(?:can|do|could) you (?:actually )?(?:see|hear) me(?: (?:now|right now|properly))?\??|"
+                    r"(?:are you able to see me|am i visible|do you see me|what do you see|can you see my face|is the camera (?:on|working))\??",
+                    raw.strip().lower().strip(" .!"), re.I):
+        return Intent("see_me", "hear" if " hear " in f" {raw.lower()} " else "see")
 
     # ---- how you are doing (from your activity) and how you say you feel (your words) ----
     if re.fullmatch(r"(?:how am i doing|how have i been(?: doing)?|am i overworking(?: myself)?|check on me|check[- ]?in)\??", low):

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import importlib.util
 import queue
-import sys
 import threading
 import time
 from collections import deque
@@ -165,9 +164,9 @@ class CvScreen:
     def open(self) -> None:
         import cv2
         self.cv2 = cv2
-        self.cap = cv2.VideoCapture(self.index, cv2.CAP_DSHOW) if sys.platform == "win32" else cv2.VideoCapture(self.index)
-        if not self.cap.isOpened():
-            raise AlfredError("I could not open the camera (is it covered, in use, or blocked in Windows privacy settings?).")
+        from alfred.presence.camera import open_camera
+        self.cap, self.description = open_camera(cv2)
+        print(f"[camera] using {self.description}", flush=True)
 
     def read(self):
         ok, frame = self.cap.read()
@@ -233,7 +232,6 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
                 continue
             epoch = state["muted"]
             try:
-                t0 = time.monotonic()
                 text = voice.listen(8.0)
                 if text:
                     print(f"[timing] heard: transcribing took {getattr(voice, 'last_transcribe_s', 0.0):.1f}s", flush=True)
