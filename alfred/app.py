@@ -36,6 +36,7 @@ from alfred.learning.reflection import Reflector
 from alfred.autonomy.ladder import TrustLadder
 from alfred.actions.apps.launcher import AppLauncher
 from alfred.proactive.engine import ProactiveEngine
+from alfred.proactive.gate import ReplayCache, SuggestionGate
 from alfred.assistant.actions import ActionQueue
 from alfred.assistant.agent import Assistant
 from alfred.assistant.files import FileIndex
@@ -127,11 +128,12 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
             return
         print(f"\n[ALFRED] {message}\nalfred> ", end="", flush=True)
 
+    gate = SuggestionGate(ladder, settings, ReplayCache(store, settings).precision)
     proactive = ProactiveEngine(habits, ladder, launcher, notify, settings,
-                                mode_getter=lambda: runtime.state.mode, audit=audit)
+                                mode_getter=lambda: runtime.state.mode, audit=audit, gate=gate)
     reflector = Reflector(habits, llm_client, memory, settings, guard, ladder)
     for name, component in (("ladder", ladder), ("launcher", launcher),
-                            ("proactive", proactive), ("reflector", reflector)):
+                            ("proactive", proactive), ("gate", gate), ("reflector", reflector)):
         runtime.registry.register(name, component)
     if settings.observe:
         runtime.add_worker("proactive", settings.proactive_seconds, proactive.tick)

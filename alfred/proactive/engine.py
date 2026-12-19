@@ -27,10 +27,10 @@ class ProactiveEngine:
     ACTIVE = suggest, and open apps you have granted automatic opening for."""
 
     def __init__(self, habits: HabitModel, ladder: TrustLadder, launcher, notify: Callable[[str], None],
-                 settings, mode_getter: Callable[[], Mode], audit=None, clock=time.time) -> None:
+                 settings, mode_getter: Callable[[], Mode], audit=None, clock=time.time, gate=None) -> None:
         self.habits, self.ladder, self.launcher = habits, ladder, launcher
         self.notify, self.settings, self.mode_getter = notify, settings, mode_getter
-        self.audit, self.clock = audit, clock
+        self.audit, self.clock, self.gate = audit, clock, gate
         self.pending: dict[int, Pending] = {}
         self.history: dict[int, Suggestion] = {}   # every suggestion shown, for accept/auto by id
         self._next_id = 1
@@ -49,8 +49,10 @@ class ProactiveEngine:
         for suggestion in self.habits.suggestions_for(arrival):
             if mode == Mode.ACTIVE and self.ladder.level(suggestion.trust_key) == AUTO and not self._quiet():
                 self._auto_open(suggestion)
-            else:
+            elif self.gate is None or self.gate.check(suggestion)[0]:
                 self._offer(suggestion)
+            else:
+                self._log("held", suggestion)
 
     def _auto_open(self, s: Suggestion) -> None:
         try:

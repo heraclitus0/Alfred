@@ -36,6 +36,13 @@ observe  ->  learn  ->  act
 | `mode auto` | ACTIVE | Suggests, and opens apps you granted automatic opening for, not in quiet hours (`888`) |
 | `stop` | HALT | Kill switch: stops everything, blocks every action (`666`) |
 
+**Suggestions are adaptive.** In `suggest` and `auto` Alfred does not speak for every routine: a
+suggestion is held back if its confidence is below a bar that rises with each dismissal (and falls with
+accepts), if `score` shows that habit was usually wrong on your own history, or if it already made
+`ALFRED_MAX_SUGGESTIONS_PER_HOUR` (default 3) this hour. `why` lists what was held back and why. This can
+only make Alfred quieter or louder; it never grants permission to act. Automatic opening still needs
+your explicit `auto <n>`.
+
 The prompt shows the current mode, for example `alfred[suggest]>`.
 
 ## Quick start
@@ -76,6 +83,7 @@ Type `help` in the shell. Main ones:
 | `mode [learn\|suggest\|auto]`, `stop` | Show or change what Alfred may do; `stop` is the kill switch. `777/888/999/666` still work |
 | `observe [pause\|resume]` | Check, pause or resume recording |
 | `today` | What you used today |
+| `why` | What Alfred held back instead of suggesting, with the reason |
 | `score` | Replay your history: how often Alfred's suggestions would have been right, and how well its confidence matches reality |
 | `habits` | Routines learned so far |
 | `suggest` | What you usually use right now |

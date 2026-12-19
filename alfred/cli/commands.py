@@ -246,6 +246,11 @@ def _score(runtime, arg: str) -> str:
     return replay(segments, settings).describe()
 
 
+@command("why", "what Alfred held back instead of suggesting, and why")
+def _why(runtime, arg: str) -> str:
+    return runtime.registry.get("gate").describe_held()
+
+
 @command("reflect", "ask the model to reflect on your habits (no window titles are sent)")
 def _reflect(runtime, arg: str) -> str:
     return runtime.registry.get("reflector").reflect()

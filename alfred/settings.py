@@ -66,6 +66,7 @@ class Settings:
     proactive_seconds: int = 60
     max_autonomy: str = "auto"                  # suggest = never open apps by itself
     auto_after_accepts: int = 5
+    max_suggestions_per_hour: int = 3
     quiet_start_hour: int = 23                  # no automatic launches in quiet hours
     quiet_end_hour: int = 7
 
@@ -106,4 +107,5 @@ class Settings:
                         if "ALFRED_FILE_ROOTS" in e else _default_roots()),
             agent_max_steps=int(e.get("ALFRED_AGENT_MAX_STEPS", "5")),
             auto_after_accepts=int(e.get("ALFRED_AUTO_AFTER_ACCEPTS", "5")),
+            max_suggestions_per_hour=int(e.get("ALFRED_MAX_SUGGESTIONS_PER_HOUR", "3")),
         )

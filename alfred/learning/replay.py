@@ -9,7 +9,6 @@ so a suggestion is a hit if you opened that app later in the same arrival window
 """
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass, field
 
 from alfred.learning.context import place_of, time_bucket
