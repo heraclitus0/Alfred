@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 
 from alfred.actions.web.sites import ALIASES, MOODS, SEARCH_URLS, SITES
+from alfred.mood.reader import is_crisis, is_feeling_statement
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,17 @@ def parse_intent(raw: str) -> Intent | None:
     low = text.lower()
     if not low:
         return None
+
+    # ---- someone who may be in danger: always first, always the same careful reply, never the model ----
+    if is_crisis(low):
+        return Intent("crisis")
+
+    # ---- how you are doing (from your activity) and how you say you feel (your words) ----
+    if re.fullmatch(r"(?:how am i doing|how have i been(?: doing)?|am i overworking(?: myself)?|check on me|check[- ]?in)\??", low):
+        return Intent("checkin")
+    mood = is_feeling_statement(text)
+    if mood:
+        return Intent("feeling", mood.label, text)
 
     # ---- about Alfred itself (answered from real data, never invented) ----
     if re.search(r"\bwhat (?:more )?modes?\b|\bwhich modes?\b|\bwhat mode\b|\bmodes (?:are|do) (?:there|you)\b", low) \
@@ -208,6 +220,8 @@ _SPLIT = re.compile(r"\s*(?:[,;]\s*(?:and\s+)?(?:then\s+)?|\band\s+(?:then\s+)?|
 def parse_intents(raw: str) -> list[Intent]:
     """One request, or several chained with 'and' / 'then' ('play lofi and then open claude').
     The chain is used only when every part is understood. A lone intent is returned as a list of one."""
+    if is_crisis(raw):
+        return [Intent("crisis")]
     cleaned = _clean(raw)
     lst = re.match(r"^(?:open|launch)\s+(.+)$", cleaned, re.I)
     if lst and re.search(r"\s*(?:,|\band\b)\s*", lst.group(1)):

@@ -14,6 +14,11 @@ dependencies = [
   "python-dotenv>=1.0.1",
 ]
 
+[project.optional-dependencies]
+browser = ["playwright>=1.40"]
+voice = ["sounddevice>=0.4", "faster-whisper>=1.0", "numpy>=1.24"]
+vision = ["opencv-python>=4.8", "numpy>=1.24"]
+
 [project.scripts]
 alfred = "alfred.cli.main:main"
 alfred-service = "alfred.service:main"

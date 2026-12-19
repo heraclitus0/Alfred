@@ -42,7 +42,7 @@ Rules:
 - Questions about commands: Alfred has 'mode', 'review', 'brief', 'resume', 'score', 'why', 'help'.
 
 Current time: {now}
-{conversation}User says: {question}
+{hint}{conversation}User says: {question}
 {history}"""
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
@@ -148,8 +148,17 @@ class Assistant:
         history = ("Previous steps:\n" + "\n\n".join(steps) + "\n") if steps else ""
         now = datetime.datetime.fromtimestamp(self.clock()).strftime("%A %d %B %Y, %H:%M")
         return PROMPT.format(tools=self.toolbox.describe(), now=now, question=question.strip(), history=history,
-                             conversation=self._conversation(), records=records,
+                             conversation=self._conversation(), records=records, hint=self._mood_hint(question),
                              days=getattr(self.settings, "context_retention_days", 10))
+
+    @staticmethod
+    def _mood_hint(question: str) -> str:
+        from alfred.mood.reader import read
+        mood = read(question)
+        if mood is None or mood.confidence < 0.7:
+            return ""
+        return (f"Hint: the user's words suggest they may feel {mood.label}. This could be wrong. Be warm and brief; "
+                "do not diagnose, lecture or assume.\n")
 
     def _finish(self, answer: str, verified: bool = True) -> str:
         if verified:                                  # only answers that passed the check become memory

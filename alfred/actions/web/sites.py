@@ -78,7 +78,7 @@ MOODS = {
     "work": "deep focus music", "workout": "workout motivation music mix", "gym": "gym workout music",
     "energetic": "high energy music mix", "party": "party hits mix", "romantic": "romantic songs playlist",
     "sleep": "sleep music", "sleepy": "sleep music", "angry": "angry rock music mix",
-    "nostalgic": "nostalgic songs mix", "morning": "good morning music", "driving": "road trip songs mix",
+    "nostalgic": "nostalgic songs mix", "comforting": "comforting soft songs playlist", "morning": "good morning music", "driving": "road trip songs mix",
     "motivated": "motivational music mix", "lofi": "lofi hip hop mix", "bollywood": "bollywood hits mix",
 }
 

@@ -432,6 +432,20 @@ def _run_intent(runtime, intent) -> str:
         return "What should I look for on YouTube? (tell me, or say 'cancel')"
     if intent.kind in ("open_site", "open_any"):
         return runtime.registry.get("opener").open(intent.arg, intent.extra)
+    if intent.kind == "crisis":
+        from alfred.mood.reader import CRISIS_MESSAGE
+        return CRISIS_MESSAGE
+    if intent.kind == "feeling":
+        from alfred.mood.reader import OFFERS
+        offer, playlist = OFFERS[intent.arg]
+        runtime.registry.get("followups").ask(f"mood:{playlist}")
+        return offer + "  (yes / no)"
+    if intent.kind == "checkin":
+        import time
+        from alfred.mood.reader import behaviour_notes
+        notes = behaviour_notes(runtime.registry.get("activity_store").since(time.time() - 3 * 86400), time.time())
+        return "\n".join(notes or ["Nothing unusual in your activity: no very late nights and no marathon sessions."]) + \
+            "\nI can only see your activity patterns, not how you feel. Tell me if something is up."
     if intent.kind == "recall":
         return runtime.registry.get("retriever").recall(intent.arg)
     if intent.kind == "remember":
@@ -537,6 +551,54 @@ def _voice(runtime, arg: str) -> str:
                + "  (run: pip install sounddevice faster-whisper numpy)"))
 
 
+_VISION_TEXT = {
+    "owner": "I see you, and only you.",
+    "owner_with_others": "I see you, but someone else is in view too.",
+    "stranger": "I see a face that is not yours.",
+    "no_face": "I cannot see any face.",
+}
+
+
+@command("vision", "vision [setup|enroll|test|on|off|forget|lock on|off|strict|relaxed]: make Alfred obey only your face")
+def _vision(runtime, arg: str) -> str:
+    owner = runtime.registry.get("owner")
+    sub, _, rest = arg.strip().partition(" ")
+    rest = rest.strip().lower()
+    if sub in ("", "status"):
+        s = owner.settings()
+        return (f"Face check is {'ON' if s['enabled'] else 'off'}. Face enrolled: {'yes' if owner.enrolled() else 'no'}. "
+                f"Models downloaded: {'yes' if owner.models.ready() else 'no (say: vision setup)'}. "
+                f"Lock Windows on a stranger: {'yes' if s['lock'] else 'no'}. "
+                f"With others in view: {'blocked (strict)' if s['strict'] else 'allowed (relaxed)'}.\n"
+                "The camera opens only when you give a command, saves no pictures, and this protects Alfred, not Windows "
+                "itself (a photo can fool a plain webcam). For the laptop, use Windows Hello.")
+    if sub == "setup":
+        hashes = owner.models.ensure()
+        return ("Face models are ready (from the official OpenCV model zoo). Fingerprints, to compare if you like:\n"
+                + "\n".join(f"  {n}: {h[:16]}..." for n, h in hashes.items()) + "\nNext: vision enroll")
+    if sub == "enroll":
+        return "Look at the camera, alone, in good light.\n" + owner.enroll()
+    if sub == "test":
+        verdict = owner.verify(fresh=True)
+        return _VISION_TEXT.get(verdict.state) or f"I cannot check: {verdict.detail}"
+    if sub == "on":
+        return owner.turn_on()
+    if sub == "off":
+        return owner.turn_off()
+    if sub == "forget":
+        return owner.forget()
+    if sub in ("lock", "strict", "relaxed") and (sub != "lock" or rest in ("on", "off")):
+        blocked = owner.require_owner() if (rest == "off" or sub == "relaxed") else None
+        if blocked:
+            return blocked
+        owner._save(**({"lock": rest == "on"} if sub == "lock" else {"strict": sub == "strict"}))
+        return {"lock": f"Lock-on-stranger is {rest}.", "strict": "Strict: I will not act if anyone else is in view.",
+                "relaxed": "Relaxed: I will act if you are in view, even with others."}[sub]
+    return "Use: vision setup | enroll | test | on | off | forget | lock on|off | strict | relaxed"
+
+
+_YES = {"yes", "yeah", "yep", "yup", "sure", "ok", "okay", "please", "y", "do it", "go ahead", "yes please"}
+_NO = {"no", "nope", "nah", "n", "no thanks", "not now", "no thank you"}
 _AGAIN = {"again", "repeat", "repeat that", "do that again", "one more time", "once more", "do it again"}
 
 
@@ -549,7 +611,12 @@ def _try_intents(runtime, raw: str):
     pending = follow.take()
     intents = parse_intents(raw)
     try:
-        if pending and not intents and low.split(" ")[0] not in COMMANDS:
+        if pending and pending[0].startswith("mood:") and not intents:
+            if low in _YES:
+                return runtime.registry.get("web").play_mood(pending[0][5:]).message
+            if low in _NO:
+                return "Okay. I'm here if you want to talk."
+        if pending and not pending[0].startswith("mood:") and not intents and low.split(" ")[0] not in COMMANDS:
             if is_cancel(raw):
                 return "Okay, cancelled."
             answer = extract_slot_answer(raw)
@@ -563,10 +630,10 @@ def _try_intents(runtime, raw: str):
         if not intents:
             return None
         messages = [_run_intent(runtime, i) for i in intents]
-        if not any(i.kind == "need_query" for i in intents):
-            follow.remember(intents)
+        if not any(i.kind in ("need_query", "crisis", "feeling", "checkin") for i in intents):
+            follow.remember(intents)                      # 'again' repeats actions, never a question or a sensitive reply
         for intent, message in zip(intents, messages):
-            if intent.kind not in ("need_query", "recall", "about_self", "list_apps", "remember"):
+            if intent.kind not in ("need_query", "recall", "about_self", "list_apps", "remember", "crisis", "feeling", "checkin"):
                 _log_action(runtime, message)
         return "\n".join(messages)
     except AlfredError as exc:
@@ -617,6 +684,10 @@ def handle_command(runtime, raw: str) -> str:
     if not raw:
         return ""
     name, _, arg = raw.partition(" ")
+    if runtime.registry.has("owner"):
+        blocked = runtime.registry.get("owner").gate(raw)
+        if blocked:
+            return blocked
     handled = _try_intents(runtime, raw)
     if handled is not None:
         return handled
