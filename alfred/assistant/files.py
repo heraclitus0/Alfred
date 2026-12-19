@@ -26,11 +26,13 @@ class FileIndex:
     def allowed(self, path: str) -> bool:
         """Inside a chosen root (after resolving links) and not a secret-looking file."""
         real = os.path.realpath(path)
-        if not any(real == r or real.startswith(r + os.sep) for r in self.roots):
+        root = next((r for r in self.roots if real == r or real.startswith(r + os.sep)), None)
+        if root is None:
             return False
-        parts = {p.lower() for p in real.split(os.sep)}
+        # Only folders BELOW the chosen root count: the root itself is your choice, wherever it lives.
+        below = {p.lower() for p in real[len(root):].split(os.sep) if p}
         name = os.path.basename(real).lower()
-        return not (parts & DENY_DIRS or name in DENY_NAMES or name.endswith(DENY_SUFFIXES))
+        return not (below & DENY_DIRS or name in DENY_NAMES or name.endswith(DENY_SUFFIXES))
 
     def find(self, query: str, limit: int = 10, kind: str | None = None) -> list[FileHit]:
         tokens = [t for t in re.split(r"\W+", query.lower()) if t]

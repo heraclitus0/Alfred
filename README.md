@@ -70,7 +70,7 @@ python -m alfred.service install    # start automatically at login (a small .cmd
 python -m alfred.service uninstall  # remove it again
 ```
 
-It starts PASSIVE (learns silently), or in MONITORING if that was your last choice (remembered across restarts; ACTIVE and HALT never are). Switch modes from the interactive shell (`python -m alfred`).
+It starts in `learn` (silent), or in `suggest` if that was your last choice (remembered across restarts; ACTIVE and HALT never are). Switch modes from the interactive shell (`python -m alfred`).
 Suggestions appear as Windows toasts; if a toast cannot be shown they are printed instead.
 Only one instance should run at a time.
 
@@ -97,6 +97,7 @@ Type `help` in the shell. Main ones:
 | `review [today\|yesterday\|week]`, `brief` | Exact time review; morning brief with where you left off |
 | `resume` | Queue reopening the projects/documents from your last work session |
 | `actions`, `go <n\|all>`, `skip <n\|all>` | Approve or drop anything the assistant or `resume` queued |
+| `status`, `exit` | Runtime status; shut down cleanly |
 | `forget yes` | Delete everything recorded about your activity |
 
 ## Privacy and safety

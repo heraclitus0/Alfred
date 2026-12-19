@@ -147,3 +147,18 @@ def test_exact_needs_a_unique_match(tree):
     idx = FileIndex([str(docs)])
     assert idx.exact("Plan.docx") is None                  # two files with that name
     assert idx.exact("Budget 2026.xlsx").endswith("Budget 2026.xlsx")
+
+
+def test_deny_list_ignores_folders_above_the_chosen_root(tmp_path):
+    """A root that happens to live under e.g. AppData or .venv is still the user's choice."""
+    from alfred.assistant.files import FileIndex
+    root = tmp_path / "AppData" / "Local" / "Docs"
+    (root / "node_modules").mkdir(parents=True)
+    (root / "Plan.docx").write_text("x")
+    (root / "node_modules" / "plan.js").write_text("x")
+    (root / "plan.pem").write_text("x")
+    idx = FileIndex([str(root)])
+    assert [os.path.basename(h.path) for h in idx.find("plan")] == ["Plan.docx"]
+    assert idx.allowed(str(root / "Plan.docx"))
+    assert not idx.allowed(str(root / "node_modules" / "plan.js"))
+    assert not idx.allowed(str(root / "plan.pem"))
