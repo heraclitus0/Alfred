@@ -29,6 +29,14 @@ SITES = {
     "spotify": "https://open.spotify.com/",
 }
 
+# site -> search URL template; the query is always URL-encoded into it
+SEARCH_URLS = {
+    "google": "https://www.google.com/search?q={}",
+    "maps": "https://www.google.com/maps/search/{}",
+    "wikipedia": "https://en.wikipedia.org/w/index.php?search={}",
+    "github": "https://github.com/search?q={}",
+}
+
 # mood -> what to search on YouTube
 MOODS = {
     "happy": "happy upbeat songs mix", "sad": "sad songs playlist", "chill": "chill lofi mix",
@@ -88,6 +96,15 @@ class WebActions:
         if name not in SITES:
             raise AlfredError(f"I only open these sites: {', '.join(sorted(SITES))}.")
         return WebResult(self._go(SITES[name], f"open {name}"), f"Opened {name}.")
+
+    def search(self, site: str, query: str) -> WebResult:
+        if site not in SEARCH_URLS:
+            raise AlfredError(f"I can search: {', '.join(sorted(SEARCH_URLS))}.")
+        query = query.strip()[:200]
+        if not query:
+            raise AlfredError(f"Search {site} for what?")
+        url = SEARCH_URLS[site].format(urllib.parse.quote_plus(query))
+        return WebResult(self._go(url, f"search {site} for {query}"), f"Opened a {site} search for '{query}'.")
 
     def play(self, query: str, newest: bool = False) -> WebResult:
         """Open the first matching YouTube video (it starts playing there). If the first result cannot

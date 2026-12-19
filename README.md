@@ -102,6 +102,19 @@ open claude and ask what is a transformer                       (opens Claude wi
 ask chatgpt to write a haiku about rain
 open gmail | github | maps | netflix | spotify | google
 ```
+More typed instructions (all understood by code, no model):
+
+```
+in youtube open the top video on review of the movie doomsday     (YouTube can be anywhere in the sentence)
+open the top video in youtube        -> Alfred asks what to look for; your next message is the answer
+google python dataclass slots | search wikipedia for alan turing | search github for pynput
+navigate to pune airport | show me cafes near koregaon park on maps
+open gmail and github | play lofi beats and then open claude      (up to 4 steps, run in order)
+again                                                             (repeats the last web action)
+```
+Small typos in site names are tolerated (`open yotube`, `open gmial`). App names such as `open chrome` are never
+mistaken for sites.
+
 Moods: happy, sad, chill, calm, focus, study, workout, gym, energetic, party, romantic, sleep, angry,
 nostalgic, morning, driving, motivated, lofi, bollywood.
 

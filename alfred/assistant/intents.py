@@ -5,15 +5,16 @@ become one of these instructions, because only what the user typed is ever parse
 """
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass
 
-from alfred.actions.web.sites import MOODS, SITES
+from alfred.actions.web.sites import MOODS, SEARCH_URLS, SITES
 
 
 @dataclass(frozen=True)
 class Intent:
-    kind: str          # open_site | play | play_mood | recent_music | ask_ai | about_self
+    kind: str          # open_site | play | play_mood | recent_music | ask_ai | about_self | search | need_query
     arg: str = ""
     extra: str = ""    # prompt text, or "newest"
 
@@ -26,7 +27,17 @@ _FILLER = re.compile(r"^(?:the |a |my |some )?(?:(latest|newest|new|recent)\s+)?
                      r"(?:\s+(?:on|of|about|for|by))?\s*", re.I)
 
 
+def _fix_youtube_typos(text: str) -> str:
+    def fix(m: re.Match) -> str:
+        word = m.group(0)
+        if word.lower() in ("youtube", "youtuber", "youtubers") or len(word) < 5:
+            return word
+        return "youtube" if difflib.SequenceMatcher(None, word.lower(), "youtube").ratio() >= 0.8 else word
+    return re.sub(r"[A-Za-z]+", fix, text)
+
+
 def _clean(text: str) -> str:
+    text = _fix_youtube_typos(text)
     text = _POLITE.sub("", text.strip())
     return _TAIL.sub("", text).strip()
 
@@ -82,6 +93,8 @@ def parse_intent(raw: str) -> Intent | None:
         parts = _FILLER.match(body)
         newest = bool(parts and parts.group(1))
         query = body[parts.end():].strip() if parts and parts.end() < len(body) else body
+        if (query or body).lower() in _VAGUE:
+            return Intent("need_query", "youtube", "newest" if newest else "")
         return Intent("play", query or body, "newest" if newest else "")
 
     # ---- YouTube mentioned anywhere: "in youtube open the top video on X", "X in youtube", "search youtube for X" ----
@@ -93,18 +106,103 @@ def parse_intent(raw: str) -> Intent | None:
         verb = re.match(r"^(?:open|play|watch|search(?: for)?|find|look up|show(?: me)?|put on|start|get)\b\s*", q, re.I)
         if verb:
             body = _POLITE.sub("", q[verb.end():]).strip()
-            parts = _FILLER.match(body)
-            newest = bool(parts and parts.group(1))
-            query = body[parts.end():].strip() if parts else body
-            query = query or body
-            if query and query.lower() not in ("youtube", "yt", "it", "something"):
-                return Intent("play", query, "newest" if newest else "")
+            if body:                       # 'open youtube' alone is a plain site open, handled below
+                parts = _FILLER.match(body)
+                newest = bool(parts and parts.group(1))
+                query = body[parts.end():].strip() if parts else body
+                if query and query.lower() not in _VAGUE:
+                    return Intent("play", query, "newest" if newest else "")
+                return Intent("need_query", "youtube", "newest" if newest else "")
 
-    # ---- plain "open <site>" ----
-    m = re.match(r"^(?:open|launch|go to)\s+(.+)$", text, re.I)
-    if m and m.group(1).strip().lower() in SITES:
-        return Intent("open_site", m.group(1).strip().lower())
-    m = re.match(r"^(?:open|launch|go to)\s+(?:yt)$", text, re.I)
+    # ---- searches on a few fixed sites ----
+    sites = "|".join(SEARCH_URLS)
+    m = (re.match(rf"^(?:search|look up|find)\s+(?:on\s+)?({sites})\s+(?:for\s+)?(.+)$", text, re.I)
+         or re.match(rf"^({sites})\s+(?:for\s+)?(.+)$", text, re.I))
+    if m and m.group(1).lower() in SEARCH_URLS and m.group(1).lower() != "maps":
+        return Intent("search", m.group(1).lower(), m.group(2).strip())
+    m = re.match(rf"^(?:search|look up|find|show(?: me)?)\s+(?:for\s+)?(.+?)\s+(?:on|in|using)\s+(?:google\s+)?({sites})$", text, re.I)
+    if m and m.group(2).lower() in SEARCH_URLS:
+        return Intent("search", m.group(2).lower(), m.group(1).strip())
+    m = (re.match(r"^(?:navigate|directions?|route)\s+(?:to|for)\s+(.+)$", text, re.I)
+         or re.match(r"^where is\s+(.+?)\s+on\s+(?:google\s+)?maps$", text, re.I))
     if m:
-        return Intent("open_site", "youtube")
+        return Intent("search", "maps", m.group(1).strip())
+    m = re.match(r"^(?:search for|look up)\s+(.+)$", text, re.I)
+    if m:
+        return Intent("search", "google", m.group(1).strip())
+
+    # ---- plain "open <site>" (small typos tolerated, apps like chrome or code are not sites) ----
+    m = re.match(r"^(?:open|launch|go to)\s+(.+)$", text, re.I)
+    if m:
+        name = m.group(1).strip().lower()
+        if name in SITES:
+            return Intent("open_site", name)
+        if name == "yt":
+            return Intent("open_site", "youtube")
+        if len(name) >= 5 and " " not in name:
+            close = difflib.get_close_matches(name, [k for k in SITES if " " not in k], n=1, cutoff=0.8)
+            if close:
+                return Intent("open_site", close[0])
     return None
+
+
+_VAGUE = {"it", "something", "anything", "some video", "a video", "video", "videos", "the top video"}
+_VERBS = r"open|play|ask|search|google|watch|launch|navigate|directions?"
+_SPLIT = re.compile(r"\s*(?:[,;]\s*(?:and\s+)?(?:then\s+)?|\band\s+(?:then\s+)?|\bthen\s+)"
+                    rf"(?=(?:{_VERBS})\b|(?:{'|'.join(map(re.escape, SITES))})\b)", re.I)
+
+
+def parse_intents(raw: str) -> list[Intent]:
+    """One request, or several chained with 'and' / 'then' ('play lofi and then open claude').
+    The chain is used only when every part is understood. A lone intent is returned as a list of one."""
+    parts = [p for p in _SPLIT.split(_clean(raw)) if p.strip()]
+    if 1 < len(parts) <= 4:
+        parsed = [parse_intent(p) or _bare_site(p) for p in parts]
+        if all(parsed):
+            merged: list[Intent] = []
+            for i, intent in enumerate(parsed):
+                nxt = parsed[i + 1] if i + 1 < len(parsed) else None
+                if intent.kind == "open_site" and intent.arg == "youtube" and nxt and nxt.kind in ("play", "play_mood", "recent_music"):
+                    continue          # 'open youtube and play X' should open one tab, not two
+                merged.append(intent)
+            return merged
+    single = parse_intent(raw)
+    return [single] if single else []
+
+
+def _bare_site(part: str) -> Intent | None:
+    name = part.strip().lower()
+    return Intent("open_site", name) if name in SITES else None
+
+
+_SLOT_ANSWER = re.compile(r"^(?:(?:the\s+)?(?:movie|song|video|show|thing|name|title|topic)(?:\s+(?:name|title))?\s+(?:is|was)\s+|"
+                          r"it(?:'?s|\s+is)\s+(?:called\s+)?|its\s+called\s+|called\s+|i\s+mean\s+|search\s+for\s+)", re.I)
+_CANCEL = {"cancel", "nevermind", "never mind", "no", "nothing", "forget it", "stop that"}
+
+
+def extract_slot_answer(reply: str) -> str:
+    """The user's answer to 'what should I look for?': 'the movie name is dune' -> 'dune'."""
+    return _SLOT_ANSWER.sub("", reply.strip()).strip(" .!?\"'")
+
+
+def is_cancel(reply: str) -> bool:
+    return reply.strip().lower().strip(" .!") in _CANCEL
+
+
+class Followups:
+    """Tiny conversation state: one question Alfred asked and is waiting on, and the last thing it did
+    (so 'again' works). Held in memory only, and cleared after a single reply."""
+
+    def __init__(self) -> None:
+        self._pending: tuple[str, bool] | None = None
+        self.last: list[Intent] | None = None
+
+    def ask(self, what: str, newest: bool = False) -> None:
+        self._pending = (what, newest)
+
+    def take(self) -> tuple[str, bool] | None:
+        pending, self._pending = self._pending, None
+        return pending
+
+    def remember(self, intents: list[Intent]) -> None:
+        self.last = list(intents)

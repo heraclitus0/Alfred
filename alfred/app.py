@@ -38,6 +38,7 @@ from alfred.actions.apps.launcher import AppLauncher
 from alfred.proactive.engine import ProactiveEngine
 from alfred.proactive.gate import ReplayCache, SuggestionGate
 from alfred.actions.web.sites import WebActions
+from alfred.assistant.intents import Followups
 from alfred.assistant.actions import ActionQueue
 from alfred.assistant.agent import Assistant
 from alfred.assistant.files import FileIndex
@@ -143,7 +144,7 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
     files = FileIndex(settings.file_roots)
     toolbox = ToolBox(store, files, launcher, queue, guard)
     assistant = Assistant(toolbox, llm_client, settings, guard)
-    for name, component in (("actions", queue), ("files", files), ("toolbox", toolbox), ("assistant", assistant), ("web", WebActions(guard)), ("settings", settings)):
+    for name, component in (("actions", queue), ("files", files), ("toolbox", toolbox), ("assistant", assistant), ("web", WebActions(guard)), ("followups", Followups()), ("settings", settings)):
         runtime.registry.register(name, component)
 
     heartbeat = Heartbeat(

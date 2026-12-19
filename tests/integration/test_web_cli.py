@@ -84,3 +84,45 @@ def test_go_without_number_when_nothing_waits():
             def get(name):
                 return Q()
     assert "nothing" in commands._go(R, "").lower() or "no action" in commands._go(R, "").lower()
+
+
+
+def test_vague_request_asks_then_uses_the_next_message(runtime):
+    opened, llm = setup(runtime)
+    reply = handle_command(runtime, "open the top video in youtube")
+    assert "look for" in reply.lower() and opened == []
+    assert "top YouTube result" in handle_command(runtime, "the movie name is dooms day")
+    assert opened[0].endswith("watch?v=abcdefghijk") and llm.prompts == []
+
+
+def test_slot_can_be_cancelled_and_does_not_swallow_real_commands(runtime):
+    opened, llm = setup(runtime)
+    handle_command(runtime, "play something on youtube")
+    assert "cancel" in handle_command(runtime, "never mind").lower() and opened == []
+    handle_command(runtime, "play something on youtube")
+    assert "mode" in handle_command(runtime, "status").lower() and opened == []      # a real command wins
+    assert "Opened" in handle_command(runtime, "open github")                          # and the slot is gone
+    assert len(opened) == 1
+
+
+def test_search_commands(runtime):
+    opened, llm = setup(runtime)
+    handle_command(runtime, "search wikipedia for alan turing")
+    handle_command(runtime, "navigate to pune airport")
+    assert opened == ["https://en.wikipedia.org/w/index.php?search=alan+turing",
+                      "https://www.google.com/maps/search/pune+airport"]
+
+
+def test_chained_requests_run_in_order_and_again_repeats(runtime):
+    opened, llm = setup(runtime)
+    reply = handle_command(runtime, "open gmail and github")
+    assert opened == ["https://mail.google.com/", "https://github.com/"] and reply.count("Opened") == 2
+    handle_command(runtime, "again")
+    assert len(opened) == 4
+    handle_command(runtime, "repeat")
+    assert len(opened) == 6
+
+
+def test_again_with_nothing_to_repeat(runtime):
+    opened, llm = setup(runtime)
+    assert "nothing to repeat" in handle_command(runtime, "again").lower()

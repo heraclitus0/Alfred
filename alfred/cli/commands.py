@@ -396,6 +396,9 @@ def _run_intent(runtime, intent) -> str:
     """Typed instructions that code (not the model) understood. The user's own words are the approval."""
     if intent.kind == "about_self":
         return _about_alfred(runtime)
+    if intent.kind == "need_query":
+        runtime.registry.get("followups").ask("youtube", newest=intent.extra == "newest")
+        return "What should I look for on YouTube? (tell me, or say 'cancel')"
     web = runtime.registry.get("web")
     if intent.kind == "open_site":
         return web.open_site(intent.arg).message
@@ -405,7 +408,42 @@ def _run_intent(runtime, intent) -> str:
         return web.play_mood(intent.arg).message
     if intent.kind == "recent_music":
         return web.recent_music().message
+    if intent.kind == "search":
+        return web.search(intent.arg, intent.extra).message
     return web.ask_ai(intent.arg, intent.extra).message
+
+
+_AGAIN = {"again", "repeat", "repeat that", "do that again", "one more time", "once more", "do it again"}
+
+
+def _try_intents(runtime, raw: str):
+    """Handle a follow-up answer, 'again', or typed web/media instructions. Returns text, or None if this
+    is not one of those and should go on to the normal commands."""
+    from alfred.assistant.intents import extract_slot_answer, is_cancel, parse_intents
+    follow = runtime.registry.get("followups")
+    low = raw.strip().lower().strip(" .!")
+    pending = follow.take()
+    intents = parse_intents(raw)
+    try:
+        if pending and not intents and low.split(" ")[0] not in COMMANDS:
+            if is_cancel(raw):
+                return "Okay, cancelled."
+            answer = extract_slot_answer(raw)
+            if answer:
+                from alfred.assistant.intents import Intent
+                intents = [Intent("play", answer, "newest" if pending[1] else "")]
+        if not intents and low in _AGAIN:
+            if not follow.last:
+                return "There is nothing to repeat yet."
+            intents = follow.last
+        if not intents:
+            return None
+        messages = [_run_intent(runtime, i) for i in intents]
+        if not any(i.kind == "need_query" for i in intents):
+            follow.remember(intents)
+        return "\n".join(messages)
+    except AlfredError as exc:
+        return f"Cannot do that: {exc}"
 
 
 def _about_alfred(runtime) -> str:
@@ -427,7 +465,8 @@ def _about_alfred(runtime) -> str:
     lines.append("What I have learned about your routines:")
     lines.append(habits.describe())
     lines.append("I can: answer questions about your time, review/brief/resume, suggest what you usually open, "
-                 "open YouTube / play music or a mood / open Claude or ChatGPT with a prompt, and open apps and "
+                 "open YouTube / play music or a mood / search Google, Maps, Wikipedia or GitHub / open Claude or "
+                 "ChatGPT with a prompt / chain steps with 'and' / repeat with 'again', and open apps and "
                  "files after your OK. Type 'help' for every command.")
     return "\n".join(lines)
 
@@ -451,13 +490,9 @@ def handle_command(runtime, raw: str) -> str:
     if not raw:
         return ""
     name, _, arg = raw.partition(" ")
-    from alfred.assistant.intents import parse_intent
-    intent = parse_intent(raw)
-    if intent is not None:
-        try:
-            return _run_intent(runtime, intent)
-        except AlfredError as exc:
-            return f"Cannot do that: {exc}"
+    handled = _try_intents(runtime, raw)
+    if handled is not None:
+        return handled
     entry = COMMANDS.get(name)
     if entry is None or _is_sentence_not_command(name, arg.strip()):
         return _chat_or_hint(runtime, raw, name)
