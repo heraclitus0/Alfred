@@ -390,6 +390,46 @@ def _close_command(name: str) -> str | None:
     return close[0] if close else None
 
 
+def _run_intent(runtime, intent) -> str:
+    """Typed instructions that code (not the model) understood. The user's own words are the approval."""
+    if intent.kind == "about_self":
+        return _about_alfred(runtime)
+    web = runtime.registry.get("web")
+    if intent.kind == "open_site":
+        return web.open_site(intent.arg).message
+    if intent.kind == "play":
+        return web.play(intent.arg, newest=intent.extra == "newest").message
+    if intent.kind == "play_mood":
+        return web.play_mood(intent.arg).message
+    if intent.kind == "recent_music":
+        return web.recent_music().message
+    return web.ask_ai(intent.arg, intent.extra).message
+
+
+def _about_alfred(runtime) -> str:
+    """What Alfred is, what mode it is in and what it has really learned. Built from facts, never invented."""
+    import datetime
+    store = runtime.registry.get("activity_store")
+    habits = runtime.registry.get("habits")
+    habits.refresh()
+    midnight = datetime.datetime.combine(datetime.date.today(), datetime.time.min).timestamp()
+    totals: dict[str, float] = {}
+    for seg in store.since(midnight):
+        totals[seg.app] = totals.get(seg.app, 0.0) + seg.duration
+    top = sorted(totals.items(), key=lambda kv: -kv[1])[:4]
+    lines = [f"I am in '{mode_name(runtime)}' mode. The modes are:"]
+    lines += [f"  mode {w:<8} {text}" for w, (_, text) in MODE_WORDS.items()]
+    lines.append("  stop         HALT everything (kill switch)")
+    lines.append(f"What I have observed: {store.count()} focus segments stored on this laptop"
+                 + (f"; today mostly {', '.join(f'{a} {_fmt_duration(s)}' for a, s in top)}." if top else "."))
+    lines.append("What I have learned about your routines:")
+    lines.append(habits.describe())
+    lines.append("I can: answer questions about your time, review/brief/resume, suggest what you usually open, "
+                 "open YouTube / play music or a mood / open Claude or ChatGPT with a prompt, and open apps and "
+                 "files after your OK. Type 'help' for every command.")
+    return "\n".join(lines)
+
+
 def _chat_or_hint(runtime, raw: str, name: str) -> str:
     """Anything that is not a command is a conversation with Alfred. Only a one-word near-miss of a
     real command is treated as a typo."""
@@ -409,6 +449,13 @@ def handle_command(runtime, raw: str) -> str:
     if not raw:
         return ""
     name, _, arg = raw.partition(" ")
+    from alfred.assistant.intents import parse_intent
+    intent = parse_intent(raw)
+    if intent is not None:
+        try:
+            return _run_intent(runtime, intent)
+        except AlfredError as exc:
+            return f"Cannot do that: {exc}"
     entry = COMMANDS.get(name)
     if entry is None or _is_sentence_not_command(name, arg.strip()):
         return _chat_or_hint(runtime, raw, name)
