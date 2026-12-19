@@ -616,6 +616,15 @@ def _companion(runtime, arg: str) -> str:
     from alfred.companion import missing_parts, run_companion
     word = arg.strip().lower()
     data_dir = runtime.registry.get("settings").data_dir
+    if word.startswith("listen"):
+        choice = word.partition(" ")[2].strip()
+        path = data_dir / "listen.txt"
+        if choice in ("wake", "always", "auto"):
+            path.write_text(choice, encoding="utf-8")
+        current = path.read_text(encoding="utf-8").strip() if path.is_file() else "auto"
+        meaning = {"wake": "I answer only after 'hi Alfred'.", "always": "I answer any request I hear while I can see you.",
+                   "auto": "I answer any request once the face check is on (only to you); until then I wait for 'hi Alfred'."}.get(current, "")
+        return f"Listening mode: {current}. {meaning}  Change it: companion listen wake | always | auto"
     if word.startswith("default"):
         choice = word.partition(" ")[2].strip()
         if choice not in ("text", "companion"):
@@ -625,8 +634,9 @@ def _companion(runtime, arg: str) -> str:
     gone = missing_parts()
     if gone:
         return "Face-to-face mode needs:  pip install " + " ".join(gone)
-    print("Opening the camera window... say 'hi Alfred'. Press Q or say 'close camera' to come back here.", flush=True)
-    return run_companion(runtime)
+    print("Opening the camera window... Q quit, S silence, T text, E face setup.", flush=True)
+    from alfred.companion import Companion
+    return run_companion(runtime, companion=Companion(runtime))
 
 
 @command("doctor", "doctor: check the model, microphone, camera, face check and app control, and say how to fix what is missing")
@@ -725,6 +735,9 @@ def _vision(runtime, arg: str) -> str:
         hashes = owner.models.ensure()
         return ("Face models are ready (from the official OpenCV model zoo). Fingerprints, to compare if you like:\n"
                 + "\n".join(f"  {n}: {h[:16]}..." for n, h in hashes.items()) + "\nNext: vision enroll")
+    if sub == "quickstart":
+        print("Setting up: downloading face models if needed, then look at the camera, alone, in good light...", flush=True)
+        return owner.quickstart()
     if sub == "enroll":
         return "Look at the camera, alone, in good light.\n" + owner.enroll()
     if sub == "test":

@@ -38,6 +38,7 @@ def run_doctor(runtime, fetch: Callable = _fetch_json, has: Callable[[str], bool
         rows.append(("XX", name, detail))
 
     # the language model
+    names: list[str] | None = None
     if settings.backend == "ollama":
         try:
             names = [m.get("name", "") for m in fetch(settings.ollama_url + "/api/tags").get("models", [])]
@@ -53,6 +54,15 @@ def run_doctor(runtime, fetch: Callable = _fetch_json, has: Callable[[str], bool
                                       f"Run: ollama pull {settings.model}   or set ALFRED_MODEL in .env to one you have (e.g. llama3.2:3b).")
     else:
         ok("Language model", f"backend '{settings.backend}' (not checked)")
+
+    # meaning-based memory search (optional, makes recall and answers more accurate)
+    embed = getattr(settings, "embed_model", "")
+    if settings.backend == "ollama" and embed:
+        have_embed = None if names is None else any(n.split(":")[0] == embed.split(":")[0] for n in names)
+        if have_embed:
+            ok("Memory search", f"Meaning-based search is ON ({embed}), together with word search.")
+        elif have_embed is False:
+            warn("Memory search", f"Word search only. For better recall run: ollama pull {embed}")
 
     # voice
     if has("sounddevice") and has("faster_whisper"):

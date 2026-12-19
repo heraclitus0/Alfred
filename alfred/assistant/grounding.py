@@ -15,6 +15,20 @@ _QUOTED = re.compile(r"(?<![\w])['\"\u201c\u2018]([A-Za-z0-9][^'\"\u201c\u201d\u
 _CALLED = re.compile(r"\b(?:called|named|titled)\s+([A-Z][\w-]*(?:\s+[A-Z][\w-]*){0,4})")
 
 
+# Claims about Alfred's own senses or switches. Small models invent these ("the camera is not enabled"), so they are only
+# allowed when the records (which include Alfred's real state) actually say something about the camera or microphone.
+_SENSE_CLAIM = re.compile(
+    r"\bI (?:can|could|am able to|will be able to|do|don't|do not|cannot|can't)\s+(?:actually\s+)?(?:see|hear|watch|recogni[sz]e|read your (?:face|screen|expression|emotion))\b"
+    r"|\b(?:camera|microphone|mic|face (?:check|recognition))\s+(?:is|are|isn't|aren't)\s+(?:currently\s+|right now\s+)?(?:not\s+)?(?:enabled|disabled|on|off|working|active|available|connected)\b"
+    r"|\bI (?:have|don't have|do not have) (?:access to )?(?:the |your )?(?:camera|microphone|mic|screen)\b", re.I)
+
+
+_STATE_CLAIM = re.compile(r"\b(camera|microphone|mic)\s+(is|are|isn't|aren't)\s+(?:currently\s+|right now\s+)?((?:not\s+)?)"
+                          r"(enabled|disabled|on|off|working|active|available|connected)\b", re.I)
+_CAM_ON = re.compile(r"camera and microphone are ON right now", re.I)
+_CAM_OFF = re.compile(r"camera is OFF right now", re.I)
+
+
 def durations(text: str) -> list[float]:
     """Every duration mentioned, in minutes ('1h05m', '30 minutes', '2.5 hours')."""
     found = []
@@ -44,6 +58,17 @@ def unsupported(answer: str, evidence: str) -> list[str]:
     for name in names:
         if _norm(name).strip(" .") not in haystack:
             bad.append(f"'{name}'")
+    state = _STATE_CLAIM.search(answer)
+    if state:                                    # "the camera is not enabled": compare with what the camera is really doing
+        negated = bool(state.group(3)) or state.group(2).lower().endswith("n't")
+        flips = negated != (state.group(4).lower() in ("disabled", "off"))
+        says_on = not flips
+        if (says_on and _CAM_OFF.search(evidence) and not _CAM_ON.search(evidence)) or \
+                (not says_on and _CAM_ON.search(evidence) and not _CAM_OFF.search(evidence)):
+            bad.append(f"'{state.group(0)}' (that is not what my camera state says)")
+    claim = _SENSE_CLAIM.search(answer)
+    if claim and not re.search(r"camera|microphone|face check|face-to-face", evidence, re.I):
+        bad.append(f"'{claim.group(0)}' (nothing in my records says what the camera or microphone is doing)")
     seen, out = set(), []
     for item in bad:
         if item not in seen:

@@ -41,5 +41,42 @@ def is_goodbye(text: str) -> bool:
     return bool(_BYE.match(text.strip()))
 
 
+_TEXT = re.compile(r"\b(?:(?:switch|go|change|back) (?:over )?to (?:the )?(?:text|typing|prompt|keyboard)(?: mode)?|text mode|let me type|i(?:'ll| will) type)\b", re.I)
+NOISE = {"you", "thank you", "thanks", "thanks for watching", "thank you for watching", "bye", "okay", "ok", "uh", "um", "hmm", "mm", "huh",
+         "the", "so", "yeah", "yes", "no", "oh", "ah", "right", "well", "and", "i", "a", "it", "is", "that"}     # Whisper invents these from silence
+SINGLE_OK = {"stop", "status", "help", "again", "skip", "today", "brief", "review", "resume", "habits", "suggest", "doctor", "pending", "go"}
+REQUEST_STARTS = {"open", "play", "search", "google", "show", "tell", "what", "whats", "who", "when", "where", "why", "how", "can", "could",
+                  "would", "will", "do", "does", "did", "is", "are", "remind", "set", "start", "stop", "turn", "close", "click", "press",
+                  "go", "find", "make", "write", "explain", "launch", "watch", "put", "switch", "take", "give", "list", "check", "status",
+                  "help", "again", "skip", "today", "brief", "review", "resume", "habits", "suggest", "timer", "cancel", "clear", "ask",
+                  "remember", "note", "summarise", "summarize", "call", "send", "type", "look", "listen", "read", "increase", "decrease",
+                  "lower", "raise", "mute", "unmute", "pause", "continue", "next", "previous", "doctor", "pending", "i", "my"}
+
+
+def is_noise(text: str) -> bool:
+    t = re.sub(r"[^a-z' ]", "", text.lower()).strip()
+    if len(t) < 3 or t in NOISE:
+        return True
+    return len(t.split()) == 1 and t not in SINGLE_OK
+
+
+def looks_like_request(text: str) -> bool:
+    """Is this probably something said TO Alfred (a request or question) rather than talk with someone else in the room?"""
+    t = text.strip()
+    if t.endswith("?"):
+        return True
+    words = re.sub(r"[^a-z' ]", "", t.lower()).split()
+    if not words:
+        return False
+    if words[0] in REQUEST_STARTS and words[0] not in ("i", "my") or (words[0] in ("i", "my") and len(words) > 3 and bool(re.search(r"\b(?:want|need|feel|am|remind|wanna)\b", " ".join(words[:3])))):
+        return True
+    from alfred.assistant.intents import parse_intents
+    return bool(parse_intents(t))
+
+
+def is_text_switch(text: str) -> bool:
+    return bool(_TEXT.search(text))
+
+
 def is_shutdown(text: str) -> bool:
     return bool(_SHUT.search(text))

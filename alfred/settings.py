@@ -81,6 +81,7 @@ class Settings:
     file_roots: tuple[str, ...] = ()            # folders the assistant may search and open from
     agent_max_steps: int = 5
     context_retention_days: int = 10            # chat, actions and notes older than this are deleted
+    embed_model: str = "nomic-embed-text"       # meaning-based memory search; skipped quietly if not installed ('ollama pull nomic-embed-text')
     rag_top_k: int = 5                          # how many remembered items are shown to the model per question
 
     extras: dict = field(default_factory=dict)
@@ -113,6 +114,7 @@ class Settings:
             agent_max_steps=int(e.get("ALFRED_AGENT_MAX_STEPS", "5")),
             context_retention_days=max(1, int(e.get("ALFRED_CONTEXT_RETENTION_DAYS", "10"))),
             rag_top_k=max(1, int(e.get("ALFRED_RAG_TOP_K", "5"))),
+            embed_model=e.get("ALFRED_EMBED_MODEL", "nomic-embed-text").strip(),
             auto_after_accepts=int(e.get("ALFRED_AUTO_AFTER_ACCEPTS", "5")),
             max_suggestions_per_hour=int(e.get("ALFRED_MAX_SUGGESTIONS_PER_HOUR", "3")),
         )

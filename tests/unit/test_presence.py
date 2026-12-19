@@ -203,3 +203,25 @@ def test_real_opencv_loader_reports_missing_and_broken_models_clearly(tmp_path):
     with pytest.raises(AlfredError) as err:
         OpenCvFaces(ModelStore(tmp_path))
     assert "could not be loaded" in str(err.value)
+
+
+def test_quickstart_sets_up_tests_and_switches_on_in_one_go(tmp_path):
+    g, _ = guard(tmp_path, [ME], enrolled=False)
+    msg = g.quickstart(pause=0)
+    assert "set up and ON" in msg and g.enrolled() and g.enabled
+    assert "set up and ON" in g.quickstart(pause=0)                          # the owner may redo it
+    g.camera = Camera([YOU])                                                 # but someone else may not take over
+    again = g.quickstart(pause=0)
+    assert "already set up" in again and "do not recognise" in again
+
+
+def test_quickstart_does_not_switch_on_when_it_cannot_recognise_you_afterwards(tmp_path):
+    class Changing(Camera):
+        def frames(self, count=3, gap=0.25):
+            self.opened += 1
+            scene = [ME] if self.opened <= 3 else [YOU]                     # enrolment sees the owner, the test sees someone else
+            return [scene] * count
+    g, _ = guard(tmp_path, enrolled=False)
+    g.camera = Changing()
+    msg = g.quickstart(pause=0)
+    assert "not on yet" in msg and not g.enabled and g.enrolled()

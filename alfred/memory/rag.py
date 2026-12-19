@@ -25,6 +25,7 @@ _STOP = set("a an the and or of to in on at is are was were be been i me my you 
             "does done have has had with for from by as about what which who whom how when where why can could would "
             "should will just tell more please ok okay go".split())
 _WORD = re.compile(r"[a-z0-9]+")
+_ABOUT_ME = re.compile(r"\b(you|your|yourself|alfred|camera|microphone|mic|see|hear|face|voice|able|capable|enabled|disabled)\b")
 
 
 def tokens(text: str) -> list[str]:
@@ -48,6 +49,8 @@ class Hit:
     score: float = 0.0
 
     def line(self, now: float | None = None) -> str:
+        if self.kind == "self":
+            return f"[about Alfred, true now] {self.text}"
         when = datetime.datetime.fromtimestamp(self.ts).strftime("%a %d %b %H:%M")
         return f"[{when}] {self.text}" if self.kind != "activity" else self.text
 
@@ -76,9 +79,10 @@ def day_digest(segments, day: datetime.date, now: float) -> str | None:
 class Retriever:
     def __init__(self, context, activity=None, retention_days: int = 10, top_k: int = 5,
                  clock: Callable[[], float] = time.time, half_life_days: float = 5.0,
-                 include_activity: bool = True) -> None:
+                 include_activity: bool = True, extra: Callable[[], list[Hit]] | None = None, vectors=None) -> None:
         self.context, self.activity, self.retention_days, self.top_k = context, activity, retention_days, top_k
         self.clock, self.half_life, self.include_activity = clock, half_life_days, include_activity
+        self.extra, self.vectors = extra, vectors        # extra: facts about Alfred itself; vectors: meaning-based search
 
     # ---- the corpus -------------------------------------------------------
     def digests(self, days_back: int | None = None) -> list[Hit]:
@@ -98,7 +102,13 @@ class Retriever:
 
     def corpus(self) -> list[Hit]:
         items = [Hit(i.ts, i.kind, i.text) for i in self.context.since(0.0, ("user", "action", "note"))]
-        return items + self.digests()
+        facts: list[Hit] = []
+        if self.extra is not None:
+            try:
+                facts = list(self.extra())
+            except Exception:
+                facts = []                                   # a failing fact source must never break answering
+        return items + self.digests() + facts
 
     # ---- ranking ----------------------------------------------------------
     def search(self, query: str, k: int | None = None) -> list[Hit]:
@@ -122,7 +132,21 @@ class Retriever:
                 score *= 0.5 + 0.5 * 0.5 ** (age_days / self.half_life)
                 scored.append(Hit(doc.ts, doc.kind, doc.text, round(score, 4)))
         scored.sort(key=lambda h: (-h.score, -h.ts))
-        return scored[: k or self.top_k]
+        limit = k or self.top_k
+        if self.vectors is None:
+            return scored[:limit]
+        try:                                                  # meaning-based ranking, fused with the word-based one
+            order = self.vectors.rank(query, [(d.kind, d.text) for d in docs])
+        except Exception:
+            return scored[:limit]
+        fused: dict[int, float] = {}
+        index = {(d.kind, d.text): i for i, d in enumerate(docs)}
+        for rank, hit in enumerate(scored[:20]):
+            fused[index[(hit.kind, hit.text)]] = fused.get(index[(hit.kind, hit.text)], 0.0) + 1 / (60 + rank)
+        for rank, i in enumerate(order):
+            fused[i] = fused.get(i, 0.0) + 1 / (60 + rank)
+        best = sorted(fused, key=lambda i: (-fused[i], -docs[i].ts))[:limit]
+        return [Hit(docs[i].ts, docs[i].kind, docs[i].text, round(fused[i] * 100, 4)) for i in best]
 
     def recall(self, period: str) -> str:
         """Plain facts for 'what did I do today/yesterday/this week', with no model involved."""
@@ -158,6 +182,12 @@ class Retriever:
                 seen.add(line)
                 lines.append(line)
 
+        if _ABOUT_ME.search(question.lower()) and self.extra is not None:
+            try:                                              # a question about Alfred itself: its real state comes first
+                for fact in self.extra():
+                    add(fact)
+            except Exception:
+                pass
         for d in self.digests(days_back=1):
             add(d)
         for hit in self.search(question):

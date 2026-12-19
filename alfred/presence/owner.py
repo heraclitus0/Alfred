@@ -296,14 +296,16 @@ class OwnerGuard:
         verdict = self.verify(fresh=True)
         return None if verdict.state == OWNER else self.refusal(verdict)
 
-    def enroll(self, samples: int = 6) -> str:
+    def enroll(self, samples: int = 6, pause: float = 0.0) -> str:
         blocked = self.require_owner()
         if blocked:
             return "I already know someone, so only they can enroll a new face. " + blocked
         if self._backend is None:
             self._backend = self.backend_factory() if self.backend_factory else OpenCvFaces(self.models)
         taken: list[list[float]] = []
-        for _ in range(3):                                      # up to three bursts of frames
+        for burst in range(3):                                  # up to three bursts of frames
+            if burst and pause:
+                time.sleep(pause)                               # a moment to turn the head a little: better templates
             for faces in [self._backend.faces(f) for f in self.camera.frames(count=samples, gap=0.4)]:
                 if len(faces) == 1 and faces[0].score >= 0.9:
                     taken.append(faces[0].embedding)
@@ -314,6 +316,21 @@ class OwnerGuard:
         self._last = None
         return (f"Enrolled from {len(taken)} frames. Only a list of numbers was saved on this laptop, no pictures. "
                 "Say 'vision test', then 'vision on' to make me obey only you.")
+
+    def quickstart(self, pause: float = 1.0) -> str:
+        """Everything in one go: get the face models, enrol from the camera, test that it recognises you, switch the check on."""
+        blocked = self.require_owner()
+        if blocked:
+            return "Face recognition is already set up. " + blocked
+        if self.backend_factory is None:
+            self.models.ensure()
+        self.enroll(pause=pause)
+        verdict = self.verify(fresh=True)
+        if verdict.state != OWNER:
+            return ("I saved your face but my test could not recognise you, so the check is not on yet. "
+                    "Try again in better light, facing the camera.")
+        self._save(enabled=True)
+        return "Face recognition is set up and ON. From now on I act only for you."
 
     def turn_on(self) -> str:
         if not self.enrolled():

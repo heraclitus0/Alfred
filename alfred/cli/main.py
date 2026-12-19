@@ -5,7 +5,7 @@ import sys
 from alfred.app import build_runtime
 from alfred.core.mode_memory import restore_mode
 from alfred.cli.interactive_shell import AlfredShell
-from alfred.companion import choose_interface, run_companion
+from alfred.companion import Companion, choose_interface, run_companion
 from alfred.exceptions import AlfredError
 
 OBSERVE_NOTICE = (
@@ -57,7 +57,10 @@ def main(argv: list[str] | None = None) -> None:
         if mode == "companion":
             print(COMPANION_NOTICE)
             try:
-                print(run_companion(runtime))
+                companion = Companion(runtime)
+                print(run_companion(runtime, companion=companion))
+                if companion.to_text:
+                    AlfredShell(runtime).run()
             except AlfredError as exc:
                 print(f"Face-to-face mode stopped: {exc}\nUsing the text prompt instead.")
                 AlfredShell(runtime).run()
