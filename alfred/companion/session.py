@@ -217,13 +217,26 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
     state = {"status": "Say 'hi Alfred'", "you": "", "alfred": "", "muted": 0, "busy": False, "problem": ""}
 
     def listener() -> None:
+        state["status"] = "Loading the speech model (first time downloads it)..."
+        try:
+            started = time.monotonic()
+            getattr(voice, "preload", lambda: None)()
+            print(f"[timing] speech model ready in {time.monotonic() - started:.1f}s", flush=True)
+        except AlfredError as exc:
+            state["problem"] = str(exc)
+            stop.set()
+            return
+        state["status"] = "Say 'hi Alfred'"
         while not stop.is_set():
             if state["busy"]:
                 time.sleep(0.15)
                 continue
             epoch = state["muted"]
             try:
+                t0 = time.monotonic()
                 text = voice.listen(8.0)
+                if text:
+                    print(f"[timing] heard: transcribing took {getattr(voice, 'last_transcribe_s', 0.0):.1f}s", flush=True)
             except AlfredError as exc:
                 state["problem"] = str(exc)
                 stop.set()
@@ -247,7 +260,9 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
             state["muted"] += 1
             state["status"] = "Thinking..."
             try:
+                t1 = time.monotonic()
                 reply = companion.hear(text)
+                print(f"[timing] understood in {time.monotonic() - t1:.1f}s (transcribing took part of the wait before that)", flush=True)
                 if reply.heard:
                     state["you"] = reply.heard
                 for line in reply.say:

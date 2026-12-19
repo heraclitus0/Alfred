@@ -7,6 +7,7 @@ Install the optional parts once:   pip install sounddevice faster-whisper numpy
 from __future__ import annotations
 
 import os
+import time
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -20,7 +21,7 @@ SAMPLE_RATE = 16000
 class SilenceDetector:
     """Decides when to stop recording. Pure logic so it is easy to test: feed it the loudness of each block."""
 
-    def __init__(self, threshold: float = 0.015, silence_s: float = 1.2, max_s: float = 10.0, wait_s: float = 4.0) -> None:
+    def __init__(self, threshold: float = 0.015, silence_s: float = 0.8, max_s: float = 10.0, wait_s: float = 4.0) -> None:
         self.threshold, self.silence_s, self.max_s, self.wait_s = threshold, silence_s, max_s, wait_s
         self.elapsed = self.quiet = 0.0
         self.heard = False
@@ -68,17 +69,23 @@ def record_until_silence(max_seconds: float = 10.0):
 
 class WhisperTranscriber:
     def __init__(self, model: str | None = None, language: str | None = None) -> None:
-        self.model_name = model or os.environ.get("ALFRED_VOICE_MODEL", "base.en")
+        self.model_name = model or os.environ.get("ALFRED_VOICE_MODEL", "tiny.en")
         self.language = language or os.environ.get("ALFRED_VOICE_LANGUAGE", "en")
         self._model = None
 
-    def __call__(self, audio) -> str:
+    def preload(self) -> None:
+        """Load (and, the first time, download) the model now, so the first 'hi Alfred' is not the slow one."""
         if self._model is None:
+            os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
             try:
                 from faster_whisper import WhisperModel
             except ImportError:
                 raise AlfredError("Voice needs:  pip install sounddevice faster-whisper numpy") from None
-            self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")   # downloads once, then offline
+            self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8", cpu_threads=max(2, (os.cpu_count() or 4) - 1))
+
+    def __call__(self, audio) -> str:
+        if self._model is None:
+            self.preload()
         segments, _ = self._model.transcribe(audio, language=self.language, vad_filter=True, beam_size=1)
         return " ".join(s.text.strip() for s in segments).strip()
 
@@ -122,6 +129,7 @@ class Voice:
     transcriber: Callable = None            # type: ignore[assignment]
     speaker: Callable = None                # type: ignore[assignment]
     speaking: bool = False
+    last_transcribe_s: float = 0.0
 
     def __post_init__(self) -> None:
         self.transcriber = self.transcriber or WhisperTranscriber()
@@ -131,10 +139,17 @@ class Voice:
         audio = self.recorder(max_seconds)
         if audio is None or len(audio) == 0:
             return ""
+        t0 = time.monotonic()
         try:
             return self.transcriber(audio).strip()
         finally:
+            self.last_transcribe_s = time.monotonic() - t0
             del audio                       # the recording is dropped immediately; only the words survive
+
+    def preload(self) -> None:
+        loader = getattr(self.transcriber, "preload", None)
+        if loader:
+            loader()
 
     def say(self, text: str) -> None:
         if self.speaking and text.strip():
