@@ -502,6 +502,41 @@ def _browser(runtime, arg: str) -> str:
     return "Use: browser on | off | status | login <netflix|spotify|claude|chatgpt> | send <claude|chatgpt> <prompt>"
 
 
+@command("listen", "listen: speak now (push-to-talk); Alfred hears you, shows what it heard, and does it")
+def _listen(runtime, arg: str) -> str:
+    from alfred.voice.voice import voice_allowed
+    voice = runtime.registry.get("voice")
+    print("Listening... (speak now, I stop when you stop)", flush=True)
+    text = voice.listen()
+    if not text:
+        return "I did not hear anything."
+    if text.lower().strip(" .!") in ("listen", "voice"):
+        return f'Heard: "{text}"'
+    if not voice_allowed(text):
+        return f'Heard: "{text}"\nFor safety, I only take that kind of command typed, not spoken.'
+    return f'Heard: "{text}"\n' + handle_command(runtime, text)
+
+
+@command("voice", "voice [on|off|status]: read Alfred's replies aloud (listen is separate and push-to-talk)")
+def _voice(runtime, arg: str) -> str:
+    voice = runtime.registry.get("voice")
+    word = arg.strip().lower()
+    if word == "on":
+        voice.speaking = True
+        voice.say("Voice is on.")
+        return "Voice is on: I will read replies aloud. Use 'listen' to talk to me. 'voice off' to stop."
+    if word == "off":
+        voice.speaking = False
+        voice.stop()
+        return "Voice is off."
+    import importlib.util
+    parts = {m: importlib.util.find_spec(m) is not None for m in ("sounddevice", "faster_whisper", "numpy")}
+    missing = [m for m, ok in parts.items() if not ok]
+    return (f"Voice replies are {'ON' if voice.speaking else 'off'}. Listening is push-to-talk ('listen'); audio is never saved. "
+            + ("Ready." if not missing else "Missing packages: " + ", ".join(missing)
+               + "  (run: pip install sounddevice faster-whisper numpy)"))
+
+
 _AGAIN = {"again", "repeat", "repeat that", "do that again", "one more time", "once more", "do it again"}
 
 
