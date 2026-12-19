@@ -321,11 +321,13 @@ def _actions(runtime, arg: str) -> str:
 @command("go", "go <n|all>: approve and run a waiting action")
 def _go(runtime, arg: str) -> str:
     queue = runtime.registry.get("actions")
-    if arg == "all":
-        waiting = [p.id for p in queue.pending()]
+    waiting = [p.id for p in queue.pending()]
+    if arg == "all" or (not arg and len(waiting) == 1):
         if not waiting:
             return "No actions are waiting."
         return "\n".join(_run_one(queue, pid) for pid in waiting)
+    if not arg and not waiting:
+        return "Nothing is waiting for approval, so there is nothing to approve. Just tell me what to do."
     return _run_one(queue, _action_number(arg))
 
 

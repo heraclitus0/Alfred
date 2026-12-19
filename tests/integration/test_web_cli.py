@@ -50,3 +50,37 @@ def test_questions_about_alfred_are_answered_from_facts_not_the_model(runtime):
     assert "I am in 'learn' mode" in out and "mode suggest" in out and "mode auto" in out
     assert "No routines yet" in out and "focus segments" in out
     assert llm.prompts == []
+
+
+def test_go_without_number_runs_the_only_waiting_action(tmp_path, monkeypatch):
+    from alfred.cli import commands
+    ran = []
+
+    class Q:
+        def pending(self):
+            return [type("P", (), {"id": 4})()]
+        def go(self, pid):
+            ran.append(pid)
+            return "done"
+
+    class R:
+        class registry:
+            @staticmethod
+            def get(name):
+                return Q()
+    assert commands._go(R, "") == "done" and ran == [4]
+
+
+def test_go_without_number_when_nothing_waits():
+    from alfred.cli import commands
+
+    class Q:
+        def pending(self):
+            return []
+
+    class R:
+        class registry:
+            @staticmethod
+            def get(name):
+                return Q()
+    assert "nothing" in commands._go(R, "").lower() or "no action" in commands._go(R, "").lower()

@@ -129,3 +129,28 @@ def test_empty_play_is_refused_and_empty_prompt_just_opens_the_site():
     with pytest.raises(AlfredError):
         w.play("   ")
     assert "Opened claude" in w.ask_ai("claude", "").message
+
+
+import pytest as _pytest
+from alfred.assistant.intents import parse_intent as _parse
+
+
+@_pytest.mark.parametrize("phrase,arg,extra", [
+    ("i mean in youtube open the top video on review of the movie dooms day", "review of the movie dooms day", ""),
+    ("can you open the video on review of doomsday in youtube", "review of doomsday", ""),
+    ("open the top video on doomsday review in youtube", "doomsday review", ""),
+    ("in youtube play lofi", "lofi", ""),
+    ("search youtube for doomsday review", "doomsday review", ""),
+    ("show me doomsday review on youtube", "doomsday review", ""),
+    ("in youtube open the latest video on doomsday trailer", "doomsday trailer", "newest"),
+])
+def test_youtube_phrasings_anywhere_in_sentence(phrase, arg, extra):
+    intent = _parse(phrase)
+    assert intent is not None and intent.kind == "play"
+    assert (intent.arg, intent.extra) == (arg, extra)
+
+
+@_pytest.mark.parametrize("phrase", ["what is youtube", "youtube", "open youtube", "is youtube down", "the movie name is dooms day"])
+def test_youtube_phrasings_do_not_overmatch(phrase):
+    intent = _parse(phrase)
+    assert intent is None or intent.kind == "open_site"

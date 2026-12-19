@@ -84,6 +84,22 @@ def parse_intent(raw: str) -> Intent | None:
         query = body[parts.end():].strip() if parts and parts.end() < len(body) else body
         return Intent("play", query or body, "newest" if newest else "")
 
+    # ---- YouTube mentioned anywhere: "in youtube open the top video on X", "X in youtube", "search youtube for X" ----
+    if re.search(r"\b(?:youtube|yt)\b", low):
+        q = re.sub(r"^(?:i\s+mean|i\s+meant|actually|no|so|and|then)[ ,]+", "", text, flags=re.I)
+        q = re.sub(r"\b(?:in|on|from|at|via|using)\s+(?:youtube|yt)\b", " ", q, flags=re.I)
+        q = re.sub(r"\b(?:youtube|yt)\b\s*(?:and|then|for)?", " ", q, flags=re.I)
+        q = re.sub(r"\s+", " ", q).strip(" ,.")
+        verb = re.match(r"^(?:open|play|watch|search(?: for)?|find|look up|show(?: me)?|put on|start|get)\b\s*", q, re.I)
+        if verb:
+            body = _POLITE.sub("", q[verb.end():]).strip()
+            parts = _FILLER.match(body)
+            newest = bool(parts and parts.group(1))
+            query = body[parts.end():].strip() if parts else body
+            query = query or body
+            if query and query.lower() not in ("youtube", "yt", "it", "something"):
+                return Intent("play", query, "newest" if newest else "")
+
     # ---- plain "open <site>" ----
     m = re.match(r"^(?:open|launch|go to)\s+(.+)$", text, re.I)
     if m and m.group(1).strip().lower() in SITES:
