@@ -17,6 +17,7 @@ from alfred.mood.reader import is_crisis, is_feeling_statement
 class Intent:
     kind: str          # open_site | play | play_mood | recent_music | ask_ai | about_self | search | need_query
     #       | open_any | list_apps | shortcut_add | shortcut_remove | remember | recall
+    #       | play_on | play_in_app | netflix_top
     arg: str = ""
     extra: str = ""    # prompt text, or "newest"
 
@@ -96,6 +97,15 @@ def parse_intent(raw: str) -> Intent | None:
     if m:
         return Intent("play_mood", m.group(1))
 
+    # ---- play X on Netflix / Spotify (never YouTube): "play top 1 movie in india in netflix" ----
+    m = re.match(r"^(?:play|watch|put on)\s+(.+?)\s+(?:on|in|from|via|using)\s+(?:the\s+)?(netflix|spotify)(\s+app)?$", text, re.I)
+    if m:
+        service, query, in_app = m.group(2).lower(), m.group(1).strip(), bool(m.group(3))
+        top = re.match(r"^(?:the\s+)?(?:top|best|#?1)\s*(?:\d+|ten)?\s*(movie|film|show|series)s?\s+(?:in|of|for|from)\s+(?:the\s+)?([a-z][a-z ]*)$", query, re.I)
+        if top and service == "netflix":
+            return Intent("netflix_top", top.group(2).strip().lower(), "movie" if top.group(1).lower() in ("movie", "film") else "show")
+        return Intent("play_in_app" if in_app else "play_on", service, query)
+
     # ---- open youtube and play X / play X on youtube / youtube X ----
     m = (re.match(r"^(?:open|launch|go to)\s+(?:youtube|yt)\s+and\s+(?:play|search(?: for)?|find|watch)\s+(.+)$", text, re.I)
          or re.match(r"^(?:youtube|yt)\s+(?:play|search(?: for)?)?\s*(.+)$", text, re.I)
@@ -132,7 +142,9 @@ def parse_intent(raw: str) -> Intent | None:
     m = (re.match(rf"^(?:search|look up|find)\s+(?:on\s+)?({sites})\s+(?:for\s+)?(.+)$", text, re.I)
          or re.match(rf"^({sites})\s+(?:for\s+)?(.+)$", text, re.I))
     if m and m.group(1).lower() in SEARCH_URLS and m.group(1).lower() != "maps":
-        return Intent("search", m.group(1).lower(), m.group(2).strip())
+        explicit = re.match(r"^(?:search|look up|find)\b", text, re.I) is not None
+        if explicit or m.group(1).lower() in ("google", "wikipedia", "github"):
+            return Intent("search", m.group(1).lower(), m.group(2).strip())
     m = re.match(rf"^(?:search|look up|find|show(?: me)?)\s+(?:for\s+)?(.+?)\s+(?:on|in|using)\s+(?:google\s+)?({sites})$", text, re.I)
     if m and m.group(2).lower() in SEARCH_URLS:
         return Intent("search", m.group(2).lower(), m.group(1).strip())
@@ -233,12 +245,23 @@ def parse_intents(raw: str) -> list[Intent]:
     parts = [p for p in _SPLIT.split(cleaned) if p.strip()]
     if 1 < len(parts) <= 4:
         parsed = [parse_intent(p) or _bare_site(p) for p in parts]
+        service = None
+        for i, intent in enumerate(parsed):
+            if intent is None:
+                break
+            if intent.kind in ("open_site", "open_any"):
+                service = intent.arg if intent.arg in ("netflix", "spotify") else None
+            elif intent.kind == "play" and service and not re.search(r"\b(?:youtube|yt)\b", parts[i], re.I):
+                query = ("latest " if intent.extra == "newest" else "") + intent.arg
+                parsed[i] = Intent("play_in_app", service, query)      # 'open netflix and play X' = Netflix, not YouTube
         if all(parsed):
             merged: list[Intent] = []
             for i, intent in enumerate(parsed):
                 nxt = parsed[i + 1] if i + 1 < len(parsed) else None
                 if intent.kind == "open_site" and intent.arg == "youtube" and nxt and nxt.kind in ("play", "play_mood", "recent_music"):
                     continue          # 'open youtube and play X' should open one tab, not two
+                if intent.kind in ("open_site", "open_any") and nxt and nxt.kind == "play_in_app" and nxt.arg == intent.arg:
+                    continue          # the play step opens the app itself: do not launch it twice
                 merged.append(intent)
             return merged
     single = parse_intent(raw)
