@@ -52,4 +52,4 @@ def test_alfred_learns_an_evening_routine_and_suggests_it(settings, capsys):
     rt.registry.get("launcher")._exists = lambda p: True
     assert "Opened code" in handle_command(rt, "accept 1")
     assert opened == ["C:\\apps\\code.exe"]
-    assert "never seen" in handle_command(rt, "open firefox")
+    assert "could not find 'firefox'" in handle_command(rt, "open firefox")

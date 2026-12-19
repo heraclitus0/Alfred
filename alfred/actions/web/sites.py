@@ -27,6 +27,47 @@ SITES = {
     "chatgpt": "https://chatgpt.com/",
     "netflix": "https://www.netflix.com/",
     "spotify": "https://open.spotify.com/",
+    "colab": "https://colab.research.google.com/",
+    "drive": "https://drive.google.com/",
+    "docs": "https://docs.google.com/document/",
+    "sheets": "https://docs.google.com/spreadsheets/",
+    "slides": "https://docs.google.com/presentation/",
+    "calendar": "https://calendar.google.com/",
+    "meet": "https://meet.google.com/",
+    "gemini": "https://gemini.google.com/",
+    "whatsapp": "https://web.whatsapp.com/",
+    "linkedin": "https://www.linkedin.com/",
+    "twitter": "https://x.com/",
+    "reddit": "https://www.reddit.com/",
+    "stackoverflow": "https://stackoverflow.com/",
+    "wikipedia": "https://en.wikipedia.org/",
+    "notion": "https://www.notion.so/",
+    "figma": "https://www.figma.com/",
+    "outlook": "https://outlook.live.com/",
+    "amazon": "https://www.amazon.in/",
+    "prime video": "https://www.primevideo.com/",
+    "hotstar": "https://www.hotstar.com/",
+    "perplexity": "https://www.perplexity.ai/",
+    "kaggle": "https://www.kaggle.com/",
+    "huggingface": "https://huggingface.co/",
+    "leetcode": "https://leetcode.com/",
+}
+
+# other things people call them
+ALIASES = {
+    "google colab": "colab", "colaboratory": "colab", "google drive": "drive", "gdrive": "drive",
+    "google docs": "docs", "google sheets": "sheets", "google slides": "slides", "google calendar": "calendar",
+    "google meet": "meet", "yt": "youtube", "yt music": "youtube music", "x": "twitter", "hugging face": "huggingface",
+    "stack overflow": "stackoverflow", "gpt": "chatgpt", "chat gpt": "chatgpt", "mail": "gmail", "email": "gmail",
+    "prime": "prime video", "amazon prime": "prime video", "disney hotstar": "hotstar", "whats app": "whatsapp",
+}
+
+# site -> search URL template; the query is always URL-encoded into it
+SEARCH_URLS = {
+    "google": "https://www.google.com/search?q={}",
+    "maps": "https://www.google.com/maps/search/{}",
+    "wikipedia": "https://en.wikipedia.org/w/index.php?search={}",
+    "github": "https://github.com/search?q={}",
 }
 
 # mood -> what to search on YouTube
@@ -84,10 +125,26 @@ class WebActions:
             raise AlfredError("The browser did not open. Is a default browser set?")
         return url
 
+    def open_url(self, url: str, detail: str) -> WebResult:
+        """Open a link the user saved themselves as a shortcut (https only, checked when it was saved)."""
+        if not url.startswith("https://"):
+            raise AlfredError("Only https shortcuts can be opened.")
+        return WebResult(self._go(url, detail), f"Opened {detail.removeprefix('shortcut ')} (your shortcut).")
+
     def open_site(self, name: str) -> WebResult:
+        name = ALIASES.get(name, name)
         if name not in SITES:
             raise AlfredError(f"I only open these sites: {', '.join(sorted(SITES))}.")
         return WebResult(self._go(SITES[name], f"open {name}"), f"Opened {name}.")
+
+    def search(self, site: str, query: str) -> WebResult:
+        if site not in SEARCH_URLS:
+            raise AlfredError(f"I can search: {', '.join(sorted(SEARCH_URLS))}.")
+        query = query.strip()[:200]
+        if not query:
+            raise AlfredError(f"Search {site} for what?")
+        url = SEARCH_URLS[site].format(urllib.parse.quote_plus(query))
+        return WebResult(self._go(url, f"search {site} for {query}"), f"Opened a {site} search for '{query}'.")
 
     def play(self, query: str, newest: bool = False) -> WebResult:
         """Open the first matching YouTube video (it starts playing there). If the first result cannot

@@ -17,6 +17,7 @@ dependencies = [
 [project.scripts]
 alfred = "alfred.cli.main:main"
 alfred-service = "alfred.service:main"
+alfred-mcp = "alfred.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["alfred*"]

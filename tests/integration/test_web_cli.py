@@ -31,10 +31,11 @@ def test_youtube_and_mood_and_ai_commands_work_without_the_model(runtime):
     assert llm.prompts == []                     # not one of these touched the model
 
 
-def test_open_chrome_still_uses_the_app_launcher_not_the_web(runtime):
+def test_unknown_name_is_reported_with_help_and_opens_nothing(runtime):
     opened, llm = setup(runtime)
-    assert "never seen" in handle_command(runtime, "open chrome")
-    assert opened == []
+    out = handle_command(runtime, "open chrome")
+    assert "could not find 'chrome'" in out and "apps" in out
+    assert opened == [] and llm.prompts == []
 
 
 def test_halted_alfred_opens_nothing(runtime):
@@ -50,3 +51,101 @@ def test_questions_about_alfred_are_answered_from_facts_not_the_model(runtime):
     assert "I am in 'learn' mode" in out and "mode suggest" in out and "mode auto" in out
     assert "No routines yet" in out and "focus segments" in out
     assert llm.prompts == []
+
+
+def test_go_without_number_runs_the_only_waiting_action(tmp_path, monkeypatch):
+    from alfred.cli import commands
+    ran = []
+
+    class Q:
+        def pending(self):
+            return [type("P", (), {"id": 4})()]
+        def go(self, pid):
+            ran.append(pid)
+            return "done"
+
+    class R:
+        class registry:
+            @staticmethod
+            def get(name):
+                return Q()
+
+            @staticmethod
+            def has(name):
+                return False
+    assert commands._go(R, "") == "done" and ran == [4]
+
+
+def test_go_without_number_when_nothing_waits():
+    from alfred.cli import commands
+
+    class Q:
+        def pending(self):
+            return []
+
+    class R:
+        class registry:
+            @staticmethod
+            def get(name):
+                return Q()
+    assert "nothing" in commands._go(R, "").lower() or "no action" in commands._go(R, "").lower()
+
+
+
+def test_vague_request_asks_then_uses_the_next_message(runtime):
+    opened, llm = setup(runtime)
+    reply = handle_command(runtime, "open the top video in youtube")
+    assert "look for" in reply.lower() and opened == []
+    assert "top YouTube result" in handle_command(runtime, "the movie name is dooms day")
+    assert opened[0].endswith("watch?v=abcdefghijk") and llm.prompts == []
+
+
+def test_slot_can_be_cancelled_and_does_not_swallow_real_commands(runtime):
+    opened, llm = setup(runtime)
+    handle_command(runtime, "play something on youtube")
+    assert "cancel" in handle_command(runtime, "never mind").lower() and opened == []
+    handle_command(runtime, "play something on youtube")
+    assert "mode" in handle_command(runtime, "status").lower() and opened == []      # a real command wins
+    assert "Opened" in handle_command(runtime, "open github")                          # and the slot is gone
+    assert len(opened) == 1
+
+
+def test_search_commands(runtime):
+    opened, llm = setup(runtime)
+    handle_command(runtime, "search wikipedia for alan turing")
+    handle_command(runtime, "navigate to pune airport")
+    assert opened == ["https://en.wikipedia.org/w/index.php?search=alan+turing",
+                      "https://www.google.com/maps/search/pune+airport"]
+
+
+def test_chained_requests_run_in_order_and_again_repeats(runtime):
+    opened, llm = setup(runtime)
+    reply = handle_command(runtime, "open gmail and github")
+    assert opened == ["https://mail.google.com/", "https://github.com/"] and reply.count("Opened") == 2
+    handle_command(runtime, "again")
+    assert len(opened) == 4
+    handle_command(runtime, "repeat")
+    assert len(opened) == 6
+
+
+def test_again_with_nothing_to_repeat(runtime):
+    opened, llm = setup(runtime)
+    assert "nothing to repeat" in handle_command(runtime, "again").lower()
+
+
+def test_open_anything_end_to_end(runtime, tmp_path):
+    from alfred.actions.apps.installed import InstalledApps
+    opened, llm = setup(runtime)
+    launched = []
+    opener = runtime.registry.get("opener")
+    opener.installed = InstalledApps(lister=lambda: [{"Name": "Netflix", "AppID": "Netflix.App"}],
+                                     launcher=launched.append, pinned_dir=None, enabled=True)
+    assert "Netflix app" in handle_command(runtime, "open netflix app on laptop taskbar")
+    assert "Opened colab" in handle_command(runtime, "open colab in browser")
+    assert "Saved" in handle_command(runtime, "remember my course as https://example.com/c1")
+    assert "your shortcut" in handle_command(runtime, "open my course")
+    assert "Sites:" in handle_command(runtime, "what can you open")
+    assert "Removed" in handle_command(runtime, "remove shortcut my course")
+    assert "could not find 'course'" in handle_command(runtime, "open my course")
+    assert [a.name for a in launched] == ["Netflix"]
+    assert opened == ["https://colab.research.google.com/", "https://example.com/c1"] and llm.prompts == []

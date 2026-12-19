@@ -228,13 +228,39 @@ def _trust(runtime, arg: str) -> str:
                      for e in entries)
 
 
-@command("open", "open <app>: open an app Alfred has seen you use")
+@command("open", "open <anything>: an installed app, a website, or a shortcut you saved (no argument lists them)")
 def _open(runtime, arg: str) -> str:
-    launcher = runtime.registry.get("launcher")
-    if not arg:
-        return "Apps Alfred can open: " + (", ".join(launcher.known_apps()) or "none seen yet")
-    launcher.launch(arg, "user")
-    return f"Opened {arg}."
+    opener = runtime.registry.get("opener")
+    return opener.listing() if not arg else opener.open(arg)
+
+
+@command("memory", "memory [search <q> | forget <text> | clear]: what Alfred remembers (kept 10 days, then deleted)")
+def _memory(runtime, arg: str) -> str:
+    context, retriever = runtime.registry.get("context"), runtime.registry.get("retriever")
+    sub, _, rest = arg.strip().partition(" ")
+    rest = rest.strip()
+    if sub == "search" and rest:
+        hits = retriever.search(rest, k=8)
+        return "\n".join(h.line() for h in hits) or f"Nothing in memory matches '{rest}'."
+    if sub == "forget" and rest:
+        return f"Forgot {context.forget(rest)} item(s) containing '{rest}'."
+    if sub == "clear":
+        return f"Cleared {context.clear()} remembered item(s). Your activity log is separate (see 'today')."
+    if arg.strip():
+        return "Use: memory | memory search <words> | memory forget <text> | memory clear"
+    import datetime
+    items = context.since()
+    counts = {k: sum(1 for i in items if i.kind == k) for k in ("note", "user", "action", "assistant")}
+    settings = runtime.registry.get("settings")
+    lines = [f"Memory: {len(items)} items kept for {context.retention_days} days, then deleted automatically "
+             f"({counts['note']} notes, {counts['user']} of your messages, {counts['action']} actions, "
+             f"{counts['assistant']} checked answers).",
+             f"Separate from this, the activity log used to learn your routines keeps {settings.retention_days} days."]
+    shown = [i for i in items if i.kind in ("note", "action")][-6:]
+    if shown:
+        lines.append("Latest:")
+        lines += [f"  [{datetime.datetime.fromtimestamp(i.ts):%a %H:%M}] {i.text}" for i in shown]
+    return "\n".join(lines)
 
 
 @command("score", "replay your history and measure how good Alfred's suggestions would have been")
@@ -318,15 +344,22 @@ def _actions(runtime, arg: str) -> str:
     return runtime.registry.get("actions").describe()
 
 
-@command("go", "go <n|all>: approve and run a waiting action")
+@command("go", "go [n|all]: approve and run a waiting action (a bare 'go' works when only one is waiting)")
 def _go(runtime, arg: str) -> str:
     queue = runtime.registry.get("actions")
-    if arg == "all":
-        waiting = [p.id for p in queue.pending()]
+    waiting = [p.id for p in queue.pending()]
+    if arg == "all" or (not arg and len(waiting) == 1):
         if not waiting:
             return "No actions are waiting."
-        return "\n".join(_run_one(queue, pid) for pid in waiting)
-    return _run_one(queue, _action_number(arg))
+        results = [_run_one(queue, pid) for pid in waiting]
+    elif not arg and not waiting:
+        return "Nothing is waiting for approval, so there is nothing to approve. Just tell me what to do."
+    else:
+        results = [_run_one(queue, _action_number(arg))]
+    for result in results:
+        if "not done" not in result:
+            _log_action(runtime, result)
+    return "\n".join(results)
 
 
 def _action_number(arg: str) -> int:
@@ -394,16 +427,77 @@ def _run_intent(runtime, intent) -> str:
     """Typed instructions that code (not the model) understood. The user's own words are the approval."""
     if intent.kind == "about_self":
         return _about_alfred(runtime)
+    if intent.kind == "need_query":
+        runtime.registry.get("followups").ask("youtube", newest=intent.extra == "newest")
+        return "What should I look for on YouTube? (tell me, or say 'cancel')"
+    if intent.kind in ("open_site", "open_any"):
+        return runtime.registry.get("opener").open(intent.arg, intent.extra)
+    if intent.kind == "recall":
+        return runtime.registry.get("retriever").recall(intent.arg)
+    if intent.kind == "remember":
+        context = runtime.registry.get("context")
+        context.add("note", intent.arg, source="user")
+        return f"Noted. I will keep that for {context.retention_days} days."
+    if intent.kind == "list_apps":
+        return runtime.registry.get("opener").listing()
+    if intent.kind == "shortcut_add":
+        name = runtime.registry.get("shortcuts").add(intent.arg, intent.extra)
+        return f"Saved. Say 'open {name}' any time."
+    if intent.kind == "shortcut_remove":
+        removed = runtime.registry.get("shortcuts").remove(intent.arg)
+        return f"Removed the shortcut '{intent.arg}'." if removed else f"I have no shortcut called '{intent.arg}'."
     web = runtime.registry.get("web")
-    if intent.kind == "open_site":
-        return web.open_site(intent.arg).message
     if intent.kind == "play":
         return web.play(intent.arg, newest=intent.extra == "newest").message
     if intent.kind == "play_mood":
         return web.play_mood(intent.arg).message
     if intent.kind == "recent_music":
         return web.recent_music().message
+    if intent.kind == "search":
+        return web.search(intent.arg, intent.extra).message
     return web.ask_ai(intent.arg, intent.extra).message
+
+
+def _log_action(runtime, message: str) -> None:
+    """Keep a line about what Alfred just did, so later questions are answered from fact."""
+    if runtime.registry.has("context"):
+        runtime.registry.get("context").add("action", message.split("\n")[0], source="alfred")
+
+
+_AGAIN = {"again", "repeat", "repeat that", "do that again", "one more time", "once more", "do it again"}
+
+
+def _try_intents(runtime, raw: str):
+    """Handle a follow-up answer, 'again', or typed web/media instructions. Returns text, or None if this
+    is not one of those and should go on to the normal commands."""
+    from alfred.assistant.intents import extract_slot_answer, is_cancel, parse_intents
+    follow = runtime.registry.get("followups")
+    low = raw.strip().lower().strip(" .!")
+    pending = follow.take()
+    intents = parse_intents(raw)
+    try:
+        if pending and not intents and low.split(" ")[0] not in COMMANDS:
+            if is_cancel(raw):
+                return "Okay, cancelled."
+            answer = extract_slot_answer(raw)
+            if answer:
+                from alfred.assistant.intents import Intent
+                intents = [Intent("play", answer, "newest" if pending[1] else "")]
+        if not intents and low in _AGAIN:
+            if not follow.last:
+                return "There is nothing to repeat yet."
+            intents = follow.last
+        if not intents:
+            return None
+        messages = [_run_intent(runtime, i) for i in intents]
+        if not any(i.kind == "need_query" for i in intents):
+            follow.remember(intents)
+        for intent, message in zip(intents, messages):
+            if intent.kind not in ("need_query", "recall", "about_self", "list_apps", "remember"):
+                _log_action(runtime, message)
+        return "\n".join(messages)
+    except AlfredError as exc:
+        return f"Cannot do that: {exc}"
 
 
 def _about_alfred(runtime) -> str:
@@ -425,7 +519,8 @@ def _about_alfred(runtime) -> str:
     lines.append("What I have learned about your routines:")
     lines.append(habits.describe())
     lines.append("I can: answer questions about your time, review/brief/resume, suggest what you usually open, "
-                 "open YouTube / play music or a mood / open Claude or ChatGPT with a prompt, and open apps and "
+                 "open YouTube / play music or a mood / search Google, Maps, Wikipedia or GitHub / open Claude or "
+                 "ChatGPT with a prompt / chain steps with 'and' / repeat with 'again', and open apps and "
                  "files after your OK. Type 'help' for every command.")
     return "\n".join(lines)
 
@@ -449,13 +544,9 @@ def handle_command(runtime, raw: str) -> str:
     if not raw:
         return ""
     name, _, arg = raw.partition(" ")
-    from alfred.assistant.intents import parse_intent
-    intent = parse_intent(raw)
-    if intent is not None:
-        try:
-            return _run_intent(runtime, intent)
-        except AlfredError as exc:
-            return f"Cannot do that: {exc}"
+    handled = _try_intents(runtime, raw)
+    if handled is not None:
+        return handled
     entry = COMMANDS.get(name)
     if entry is None or _is_sentence_not_command(name, arg.strip()):
         return _chat_or_hint(runtime, raw, name)

@@ -23,7 +23,10 @@ def _bool(value: str | None, default: bool) -> bool:
 
 
 def _default_roots() -> tuple[str, ...]:
-    home = Path.home()
+    try:
+        home = Path.home()
+    except (RuntimeError, OSError, KeyError):      # no home directory (a minimal environment): search no folders
+        return ()
     return tuple(str(home / name) for name in ("Desktop", "Documents", "Downloads") if (home / name).is_dir())
 
 
@@ -77,6 +80,8 @@ class Settings:
     # assistant
     file_roots: tuple[str, ...] = ()            # folders the assistant may search and open from
     agent_max_steps: int = 5
+    context_retention_days: int = 10            # chat, actions and notes older than this are deleted
+    rag_top_k: int = 5                          # how many remembered items are shown to the model per question
 
     extras: dict = field(default_factory=dict)
 
@@ -106,6 +111,8 @@ class Settings:
             file_roots=(tuple(p for p in e["ALFRED_FILE_ROOTS"].split(os.pathsep) if p.strip())
                         if "ALFRED_FILE_ROOTS" in e else _default_roots()),
             agent_max_steps=int(e.get("ALFRED_AGENT_MAX_STEPS", "5")),
+            context_retention_days=max(1, int(e.get("ALFRED_CONTEXT_RETENTION_DAYS", "10"))),
+            rag_top_k=max(1, int(e.get("ALFRED_RAG_TOP_K", "5"))),
             auto_after_accepts=int(e.get("ALFRED_AUTO_AFTER_ACCEPTS", "5")),
             max_suggestions_per_hour=int(e.get("ALFRED_MAX_SUGGESTIONS_PER_HOUR", "3")),
         )

@@ -37,7 +37,13 @@ from alfred.autonomy.ladder import TrustLadder
 from alfred.actions.apps.launcher import AppLauncher
 from alfred.proactive.engine import ProactiveEngine
 from alfred.proactive.gate import ReplayCache, SuggestionGate
+from alfred.actions.apps.installed import InstalledApps
+from alfred.memory.context_store import ContextStore
+from alfred.memory.rag import Retriever
+from alfred.actions.open_anything import OpenAnything
+from alfred.actions.web.shortcuts import Shortcuts
 from alfred.actions.web.sites import WebActions
+from alfred.assistant.intents import Followups
 from alfred.assistant.actions import ActionQueue
 from alfred.assistant.agent import Assistant
 from alfred.assistant.files import FileIndex
@@ -141,9 +147,19 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
 
     queue = ActionQueue()
     files = FileIndex(settings.file_roots)
-    toolbox = ToolBox(store, files, launcher, queue, guard)
-    assistant = Assistant(toolbox, llm_client, settings, guard)
-    for name, component in (("actions", queue), ("files", files), ("toolbox", toolbox), ("assistant", assistant), ("web", WebActions(guard)), ("settings", settings)):
+    context = ContextStore(db, retention_days=settings.context_retention_days)
+    retriever = Retriever(context, store, retention_days=settings.context_retention_days, top_k=settings.rag_top_k)
+    runtime.registry.register("context", context)
+    runtime.registry.register("retriever", retriever)
+    runtime.add_worker("context_purge", 3600, context.purge)
+    toolbox = ToolBox(store, files, launcher, queue, guard, retriever=retriever)
+    assistant = Assistant(toolbox, llm_client, settings, guard, retriever=retriever, context=context)
+    for name, component in (("actions", queue), ("files", files), ("toolbox", toolbox), ("assistant", assistant), ("settings", settings)):
+        runtime.registry.register(name, component)
+    web = WebActions(guard)
+    shortcuts = Shortcuts(settings.data_dir / "shortcuts.json")
+    for name, component in (("web", web), ("shortcuts", shortcuts), ("followups", Followups()),
+                            ("opener", OpenAnything(web, shortcuts, InstalledApps(), launcher, guard))):
         runtime.registry.register(name, component)
 
     heartbeat = Heartbeat(
