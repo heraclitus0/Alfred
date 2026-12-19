@@ -1,3 +1,4 @@
+import os
 import threading
 
 import pytest
@@ -61,7 +62,7 @@ def test_notifications_use_toast_when_service_registered(runtime, capsys):
 def test_lock_blocks_a_second_instance_and_replaces_stale_ones(tmp_path):
     lock = tmp_path / "alfred.lock"
     service.acquire_lock(lock)
-    lock.write_text("1")                      # pid 1 is alive on this box
+    lock.write_text(str(os.getppid()))        # our parent process is alive on every OS
     with pytest.raises(AlfredError, match="already running"):
         service.acquire_lock(lock)
     lock.write_text("999999999")              # no such process: stale
