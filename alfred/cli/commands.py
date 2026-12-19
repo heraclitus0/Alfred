@@ -441,6 +441,8 @@ def _run_intent(runtime, intent) -> str:
         offer, playlist = OFFERS[intent.arg]
         runtime.registry.get("followups").ask(f"mood:{playlist}")
         return offer + "  (yes / no)"
+    if intent.kind == "see_me":
+        return _what_i_can_see(runtime, intent.arg)
     if intent.kind == "checkin":
         import time
         from alfred.mood.reader import behaviour_notes
@@ -504,6 +506,28 @@ def _log_action(runtime, message: str) -> None:
     """Keep a line about what Alfred just did, so later questions are answered from fact."""
     if runtime.registry.has("context"):
         runtime.registry.get("context").add("action", message.split("\n")[0], source="alfred")
+
+
+def _what_i_can_see(runtime, sense: str) -> str:
+    """The honest answer about the camera and microphone, built from what is actually switched on right now."""
+    from alfred.companion.session import SharedCamera
+    from alfred.presence.owner import NO_FACE, OWNER, OWNER_WITH_OTHERS, STRANGER
+    owner = runtime.registry.get("owner") if runtime.registry.has("owner") else None
+    live = owner is not None and isinstance(owner.camera, SharedCamera)
+    if sense == "hear":
+        return ("I can hear you right now: the microphone is on in face-to-face mode, and I only act on what is addressed to me."
+                if live else "The microphone is only on in face-to-face mode, and that is not running now. Start it with 'companion'.")
+    if not live:
+        return "The camera is off right now. It is on only while the face-to-face window is open (start it with 'companion')."
+    if not owner.enabled:
+        return ("The camera is on and I get its picture, but my face check is off, so I cannot tell who is in front of it. "
+                "Say 'vision setup', 'vision enroll' and 'vision on' and I will recognise you. (I do not read expressions.)")
+    verdict = owner.verify(fresh=True)
+    return {OWNER: "Yes, I can see you and I recognise you.",
+            OWNER_WITH_OTHERS: "I can see you, and someone else is in view too.",
+            STRANGER: "I can see someone, but I do not recognise them.",
+            NO_FACE: "The camera is on, but I cannot find a face in the picture right now. Face the camera in good light."}.get(
+        verdict.state, f"I cannot check right now: {verdict.detail}")
 
 
 def _app_is_drivable(runtime, desk, service: str) -> bool:
@@ -730,10 +754,10 @@ def _try_intents(runtime, raw: str):
         if not intents:
             return None
         messages = [_run_intent(runtime, i) for i in intents]
-        if not any(i.kind in ("need_query", "crisis", "feeling", "checkin") for i in intents):
+        if not any(i.kind in ("need_query", "crisis", "feeling", "checkin", "see_me") for i in intents):
             follow.remember(intents)                      # 'again' repeats actions, never a question or a sensitive reply
         for intent, message in zip(intents, messages):
-            if intent.kind not in ("need_query", "recall", "about_self", "list_apps", "remember", "crisis", "feeling", "checkin"):
+            if intent.kind not in ("need_query", "recall", "about_self", "list_apps", "remember", "crisis", "feeling", "checkin", "see_me"):
                 _log_action(runtime, message)
         return "\n".join(messages)
     except AlfredError as exc:

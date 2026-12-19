@@ -152,10 +152,9 @@ class WebCamera:
             import cv2
         except ImportError:
             raise AlfredError("The camera needs OpenCV:  pip install opencv-python numpy") from None
-        cap = cv2.VideoCapture(self.index, cv2.CAP_DSHOW) if sys.platform == "win32" else cv2.VideoCapture(self.index)
+        from alfred.presence.camera import open_camera
+        cap, _ = open_camera(cv2)
         try:
-            if not cap.isOpened():
-                raise AlfredError("I could not open the camera (is it covered, in use, or blocked in Windows privacy settings?).")
             for _ in range(5):                         # let the exposure settle
                 cap.read()
             out = []
