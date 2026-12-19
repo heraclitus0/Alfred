@@ -432,6 +432,20 @@ def _run_intent(runtime, intent) -> str:
         return "What should I look for on YouTube? (tell me, or say 'cancel')"
     if intent.kind in ("open_site", "open_any"):
         return runtime.registry.get("opener").open(intent.arg, intent.extra)
+    if intent.kind == "crisis":
+        from alfred.mood.reader import CRISIS_MESSAGE
+        return CRISIS_MESSAGE
+    if intent.kind == "feeling":
+        from alfred.mood.reader import OFFERS
+        offer, playlist = OFFERS[intent.arg]
+        runtime.registry.get("followups").ask(f"mood:{playlist}")
+        return offer + "  (yes / no)"
+    if intent.kind == "checkin":
+        import time
+        from alfred.mood.reader import behaviour_notes
+        notes = behaviour_notes(runtime.registry.get("activity_store").since(time.time() - 3 * 86400), time.time())
+        return "\n".join(notes or ["Nothing unusual in your activity: no very late nights and no marathon sessions."]) + \
+            "\nI can only see your activity patterns, not how you feel. Tell me if something is up."
     if intent.kind == "recall":
         return runtime.registry.get("retriever").recall(intent.arg)
     if intent.kind == "remember":
@@ -455,6 +469,24 @@ def _run_intent(runtime, intent) -> str:
         return web.recent_music().message
     if intent.kind == "search":
         return web.search(intent.arg, intent.extra).message
+    browser = runtime.registry.get("browser") if runtime.registry.has("browser") else None
+    driving = browser is not None and browser.enabled
+    if intent.kind == "play_on":
+        if driving and intent.arg in ("netflix", "spotify"):
+            return browser.run(f"{intent.arg}_play", q=intent.extra)
+        return web.search(intent.arg, intent.extra).message + (_BROWSER_HINT if intent.arg in ("netflix", "spotify") else "")
+    if intent.kind == "netflix_top":
+        if driving:
+            return browser.run("netflix_top", country=intent.arg)
+        return web.netflix_top(intent.arg, intent.extra).message + _BROWSER_HINT
+    if intent.kind == "play_in_app" and driving:
+        return ("I cannot drive the desktop app, so I used it in Alfred's browser instead.\n"
+                + browser.run(f"{intent.arg}_play", q=intent.extra))
+    if intent.kind == "play_in_app":
+        # the app was (or is being) opened by the opener; say plainly what Alfred cannot do inside it
+        opened = runtime.registry.get("opener").open(intent.arg, "app")
+        return (f"{opened}\nI cannot choose a profile, search or press play inside the {intent.arg.title()} app "
+                f"(I cannot see or click it). For the website instead, say: search {intent.arg} for {intent.extra}")
     return web.ask_ai(intent.arg, intent.extra).message
 
 
@@ -464,6 +496,127 @@ def _log_action(runtime, message: str) -> None:
         runtime.registry.get("context").add("action", message.split("\n")[0], source="alfred")
 
 
+_BROWSER_HINT = "\nTo let me also pick your profile and press play, say 'browser on' (see the README)."
+
+
+def _has_playwright() -> bool:
+    import importlib.util
+    return importlib.util.find_spec("playwright") is not None
+
+
+@command("browser", "browser [on|off|status|login <site>|send <claude|chatgpt> <prompt>]: let Alfred drive its own browser window")
+def _browser(runtime, arg: str) -> str:
+    driver = runtime.registry.get("browser")
+    sub, _, rest = arg.strip().partition(" ")
+    rest = rest.strip()
+    if sub in ("", "status"):
+        ready = "installed" if _has_playwright() else "NOT installed (run: pip install playwright)"
+        return (f"Browser control is {'ON' if driver.enabled else 'off'}. Playwright: {ready}.\n"
+                "It uses its own browser profile, which you sign in to yourself ('browser login netflix'). It never types, "
+                "stays on the recipe's sites, and is a visible window you can close any time.\n"
+                "Recipes: " + ", ".join(sorted(r for r in driver.recipes() if not r.startswith("login_"))))
+    if sub == "on":
+        if not _has_playwright():
+            return "I need Playwright first. In Command Prompt run:  pip install playwright   then say 'browser on' again."
+        driver.set_enabled(True)
+        return ("Browser control is ON. Next: 'browser login netflix' (sign in yourself, once), then try "
+                "'play top 1 movie in india on netflix'.")
+    if sub == "off":
+        driver.set_enabled(False)
+        return "Browser control is off and its window is closed."
+    if sub == "login" and rest:
+        return driver.run(f"login_{rest.lower()}")
+    if sub == "send" and rest:
+        site, _, prompt = rest.partition(" ")
+        if site.lower() not in ("claude", "chatgpt") or not prompt.strip():
+            return "Use: browser send claude <your prompt>   (or chatgpt)"
+        return driver.run(f"{site.lower()}_send", q=prompt.strip())
+    return "Use: browser on | off | status | login <netflix|spotify|claude|chatgpt> | send <claude|chatgpt> <prompt>"
+
+
+@command("listen", "listen: speak now (push-to-talk); Alfred hears you, shows what it heard, and does it")
+def _listen(runtime, arg: str) -> str:
+    from alfred.voice.voice import voice_allowed
+    voice = runtime.registry.get("voice")
+    print("Listening... (speak now, I stop when you stop)", flush=True)
+    text = voice.listen()
+    if not text:
+        return "I did not hear anything."
+    if text.lower().strip(" .!") in ("listen", "voice"):
+        return f'Heard: "{text}"'
+    if not voice_allowed(text):
+        return f'Heard: "{text}"\nFor safety, I only take that kind of command typed, not spoken.'
+    return f'Heard: "{text}"\n' + handle_command(runtime, text)
+
+
+@command("voice", "voice [on|off|status]: read Alfred's replies aloud (listen is separate and push-to-talk)")
+def _voice(runtime, arg: str) -> str:
+    voice = runtime.registry.get("voice")
+    word = arg.strip().lower()
+    if word == "on":
+        voice.speaking = True
+        voice.say("Voice is on.")
+        return "Voice is on: I will read replies aloud. Use 'listen' to talk to me. 'voice off' to stop."
+    if word == "off":
+        voice.speaking = False
+        voice.stop()
+        return "Voice is off."
+    import importlib.util
+    parts = {m: importlib.util.find_spec(m) is not None for m in ("sounddevice", "faster_whisper", "numpy")}
+    missing = [m for m, ok in parts.items() if not ok]
+    return (f"Voice replies are {'ON' if voice.speaking else 'off'}. Listening is push-to-talk ('listen'); audio is never saved. "
+            + ("Ready." if not missing else "Missing packages: " + ", ".join(missing)
+               + "  (run: pip install sounddevice faster-whisper numpy)"))
+
+
+_VISION_TEXT = {
+    "owner": "I see you, and only you.",
+    "owner_with_others": "I see you, but someone else is in view too.",
+    "stranger": "I see a face that is not yours.",
+    "no_face": "I cannot see any face.",
+}
+
+
+@command("vision", "vision [setup|enroll|test|on|off|forget|lock on|off|strict|relaxed]: make Alfred obey only your face")
+def _vision(runtime, arg: str) -> str:
+    owner = runtime.registry.get("owner")
+    sub, _, rest = arg.strip().partition(" ")
+    rest = rest.strip().lower()
+    if sub in ("", "status"):
+        s = owner.settings()
+        return (f"Face check is {'ON' if s['enabled'] else 'off'}. Face enrolled: {'yes' if owner.enrolled() else 'no'}. "
+                f"Models downloaded: {'yes' if owner.models.ready() else 'no (say: vision setup)'}. "
+                f"Lock Windows on a stranger: {'yes' if s['lock'] else 'no'}. "
+                f"With others in view: {'blocked (strict)' if s['strict'] else 'allowed (relaxed)'}.\n"
+                "The camera opens only when you give a command, saves no pictures, and this protects Alfred, not Windows "
+                "itself (a photo can fool a plain webcam). For the laptop, use Windows Hello.")
+    if sub == "setup":
+        hashes = owner.models.ensure()
+        return ("Face models are ready (from the official OpenCV model zoo). Fingerprints, to compare if you like:\n"
+                + "\n".join(f"  {n}: {h[:16]}..." for n, h in hashes.items()) + "\nNext: vision enroll")
+    if sub == "enroll":
+        return "Look at the camera, alone, in good light.\n" + owner.enroll()
+    if sub == "test":
+        verdict = owner.verify(fresh=True)
+        return _VISION_TEXT.get(verdict.state) or f"I cannot check: {verdict.detail}"
+    if sub == "on":
+        return owner.turn_on()
+    if sub == "off":
+        return owner.turn_off()
+    if sub == "forget":
+        return owner.forget()
+    if sub in ("lock", "strict", "relaxed") and (sub != "lock" or rest in ("on", "off")):
+        blocked = owner.require_owner() if (rest == "off" or sub == "relaxed") else None
+        if blocked:
+            return blocked
+        owner._save(**({"lock": rest == "on"} if sub == "lock" else {"strict": sub == "strict"}))
+        return {"lock": f"Lock-on-stranger is {rest}.", "strict": "Strict: I will not act if anyone else is in view.",
+                "relaxed": "Relaxed: I will act if you are in view, even with others."}[sub]
+    return "Use: vision setup | enroll | test | on | off | forget | lock on|off | strict | relaxed"
+
+
+_YES = {"yes", "yeah", "yep", "yup", "sure", "ok", "okay", "please", "y", "do it", "go ahead", "yes please"}
+_NO = {"no", "nope", "nah", "n", "no thanks", "not now", "no thank you"}
 _AGAIN = {"again", "repeat", "repeat that", "do that again", "one more time", "once more", "do it again"}
 
 
@@ -476,7 +629,12 @@ def _try_intents(runtime, raw: str):
     pending = follow.take()
     intents = parse_intents(raw)
     try:
-        if pending and not intents and low.split(" ")[0] not in COMMANDS:
+        if pending and pending[0].startswith("mood:") and not intents:
+            if low in _YES:
+                return runtime.registry.get("web").play_mood(pending[0][5:]).message
+            if low in _NO:
+                return "Okay. I'm here if you want to talk."
+        if pending and not pending[0].startswith("mood:") and not intents and low.split(" ")[0] not in COMMANDS:
             if is_cancel(raw):
                 return "Okay, cancelled."
             answer = extract_slot_answer(raw)
@@ -490,10 +648,10 @@ def _try_intents(runtime, raw: str):
         if not intents:
             return None
         messages = [_run_intent(runtime, i) for i in intents]
-        if not any(i.kind == "need_query" for i in intents):
-            follow.remember(intents)
+        if not any(i.kind in ("need_query", "crisis", "feeling", "checkin") for i in intents):
+            follow.remember(intents)                      # 'again' repeats actions, never a question or a sensitive reply
         for intent, message in zip(intents, messages):
-            if intent.kind not in ("need_query", "recall", "about_self", "list_apps", "remember"):
+            if intent.kind not in ("need_query", "recall", "about_self", "list_apps", "remember", "crisis", "feeling", "checkin"):
                 _log_action(runtime, message)
         return "\n".join(messages)
     except AlfredError as exc:
@@ -544,6 +702,10 @@ def handle_command(runtime, raw: str) -> str:
     if not raw:
         return ""
     name, _, arg = raw.partition(" ")
+    if runtime.registry.has("owner"):
+        blocked = runtime.registry.get("owner").gate(raw)
+        if blocked:
+            return blocked
     handled = _try_intents(runtime, raw)
     if handled is not None:
         return handled

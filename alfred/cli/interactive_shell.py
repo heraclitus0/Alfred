@@ -11,6 +11,10 @@ class AlfredShell:
     def __init__(self, runtime) -> None:
         self.runtime = runtime
 
+    def _speak(self, text: str) -> None:
+        if self.runtime.registry.has("voice"):
+            self.runtime.registry.get("voice").say(text)
+
     def run(self) -> None:
         print("Alfred ready. Type 'help' for commands.")
         while True:
@@ -24,6 +28,7 @@ class AlfredShell:
                 result = handle_command(self.runtime, raw)
                 if result:
                     print(result)
+                    self._speak(result)
             except SystemExit:
                 print("Exiting Alfred.")
                 break

@@ -70,3 +70,28 @@ def test_followups_hold_one_pending_slot_and_the_last_action():
     intent = parse_intent("open gmail")
     f.remember([intent])
     assert f.last == [intent]
+
+
+@pytest.mark.parametrize("phrase,kind,arg,extra", [
+    ("can you play top 1 movie in india in netflix", "netflix_top", "india", "movie"),
+    ("play the top 3 movies in the united states on netflix", "netflix_top", "united states", "movie"),
+    ("play stranger things on netflix", "play_on", "netflix", "stranger things"),
+    ("play arijit singh on spotify", "play_on", "spotify", "arijit singh"),
+    ("play stranger things in the netflix app", "play_in_app", "netflix", "stranger things"),
+    ("search netflix for dune", "search", "netflix", "dune"),
+])
+def test_play_on_other_services_never_goes_to_youtube(phrase, kind, arg, extra):
+    intent = parse_intent(phrase)
+    assert intent is not None and (intent.kind, intent.arg, intent.extra) == (kind, arg, extra)
+
+
+def test_play_after_opening_netflix_means_netflix_not_youtube():
+    intents = parse_intents("can you open netflix and play latest movie")
+    assert [(i.kind, i.arg, i.extra) for i in intents] == [("play_in_app", "netflix", "latest movie")]    # one launch
+    assert [i.kind for i in parse_intents("open netflix and play lofi on youtube")] == ["open_site", "play"]
+    assert [i.kind for i in parse_intents("open youtube and play doomsday trailer")] == ["play"]
+    assert parse_intent("netflix and chill tonight") is None
+
+
+def test_bare_service_names_are_not_search_commands():
+    assert parse_intent("spotify is not working") is None

@@ -68,7 +68,15 @@ SEARCH_URLS = {
     "maps": "https://www.google.com/maps/search/{}",
     "wikipedia": "https://en.wikipedia.org/w/index.php?search={}",
     "github": "https://github.com/search?q={}",
+    "netflix": "https://www.netflix.com/search?q={}",
+    "spotify": "https://open.spotify.com/search/{}",
 }
+
+# what Alfred cannot do once the page is open, said every time so nobody expects it
+SEARCH_NOTES = {"netflix": " I cannot choose a profile or press play for you.", "spotify": " I cannot press play for you."}
+
+_COUNTRIES = {"us": "united-states", "usa": "united-states", "america": "united-states", "uk": "united-kingdom",
+              "britain": "united-kingdom", "uae": "united-arab-emirates"}
 
 # mood -> what to search on YouTube
 MOODS = {
@@ -78,7 +86,7 @@ MOODS = {
     "work": "deep focus music", "workout": "workout motivation music mix", "gym": "gym workout music",
     "energetic": "high energy music mix", "party": "party hits mix", "romantic": "romantic songs playlist",
     "sleep": "sleep music", "sleepy": "sleep music", "angry": "angry rock music mix",
-    "nostalgic": "nostalgic songs mix", "morning": "good morning music", "driving": "road trip songs mix",
+    "nostalgic": "nostalgic songs mix", "comforting": "comforting soft songs playlist", "morning": "good morning music", "driving": "road trip songs mix",
     "motivated": "motivational music mix", "lofi": "lofi hip hop mix", "bollywood": "bollywood hits mix",
 }
 
@@ -144,7 +152,19 @@ class WebActions:
         if not query:
             raise AlfredError(f"Search {site} for what?")
         url = SEARCH_URLS[site].format(urllib.parse.quote_plus(query))
-        return WebResult(self._go(url, f"search {site} for {query}"), f"Opened a {site} search for '{query}'.")
+        return WebResult(self._go(url, f"search {site} for {query}"),
+                         f"Opened a {site.title()} search for '{query}'." + SEARCH_NOTES.get(site, ""))
+
+    def netflix_top(self, country: str, kind: str = "movie") -> WebResult:
+        """Netflix publishes its Top 10 per country. Open that page; the #1 title is at the top of the list."""
+        slug = re.sub(r"[^a-z]+", "-", country.lower()).strip("-")
+        slug = _COUNTRIES.get(slug, slug)
+        if not slug:
+            raise AlfredError("Top 10 for which country?")
+        url = f"https://www.netflix.com/tudum/top10/{slug}"
+        return WebResult(self._go(url, f"netflix top 10 {slug}"),
+                         f"Opened Netflix's Top 10 for {country.title()}; the #1 {kind} is at the top of its list. "
+                         "I cannot open it for you or press play.")
 
     def play(self, query: str, newest: bool = False) -> WebResult:
         """Open the first matching YouTube video (it starts playing there). If the first result cannot

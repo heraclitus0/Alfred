@@ -183,6 +183,38 @@ Claude Desktop (`claude_desktop_config.json`):
 unless you also set `ALFRED_MCP_SHARE_ACTIVITY=1` in the server's `env`. Notes, your messages and Alfred's
 action log are shared by default because you asked Alfred to keep them.
 
+## Drive Netflix, Spotify and Claude (opt-in browser control)
+
+`pip install playwright` once, then in Alfred: `browser on`, `browser login netflix` (a window opens: **you** sign in, I never type
+passwords), then `play top 1 movie in india on netflix` or `play dune on netflix`. Alfred opens its **own** Chrome profile (separate
+from yours), picks your **left-most profile** (by screen position), finds the title and presses Play.
+`browser send claude <prompt>` sends a prompt (it does not read the answer).
+
+Safety: recipes can only go to a page on their site, wait, click, press Enter/arrow keys and read one piece of text. There is no
+typing action, so they cannot enter a password or card. Off by default. Selectors are in `alfred/actions/browser/recipes.py`; if
+Netflix redesigns, put a fixed recipe in `data/browser_recipes.json` (checked the same way). Netflix may not like automation, so
+use it on your own account at your own risk. Not verified against live Netflix by me (tested against a local stand-in site).
+
+## Talk to Alfred (push-to-talk)
+
+`pip install sounddevice faster-whisper numpy`, then `listen`: the mic is on only until you stop speaking, audio is never saved,
+recognition is local (Whisper, ~140 MB downloaded once). Alfred shows `Heard: "..."` and does it. `voice on` reads replies aloud with
+Windows' own voice. Risky commands (erase memory, change modes, shortcuts, browser control) must be typed, not spoken.
+
+## Only obey me (face check) and how Alfred reads your mood
+
+`pip install opencv-python numpy`, then `vision setup` (downloads two small face models from OpenCV's official model zoo and records
+their fingerprint), `vision enroll`, `vision test`, `vision on`. From then on, when you give Alfred a command it briefly looks at
+the camera: **only you** present = it acts; a stranger, nobody, or someone else in view (strict mode) = it refuses; `vision lock on`
+also locks Windows if a stranger is seen. Turning it off, re-enrolling or forgetting needs it to see you first.
+
+Honest limits: the camera is opened only at the moment of a command, no pictures are saved (only a list of numbers), other
+people's faces are discarded. **This protects Alfred, not Windows.** A plain webcam can be fooled by a photo of you, so for the laptop
+itself turn on Windows Hello. Alfred does **not** claim to read emotions from your face (unreliable). It understands mood from what
+you say ("i feel so stressed" -> it offers calm music, only if you say yes) and from patterns (very late nights, marathon sessions:
+`how am i doing`). Nothing about moods is stored. If you ever say something that suggests you might hurt yourself, Alfred skips the
+model and replies with a fixed, careful message pointing to real help (India: 112, Tele-MANAS 14416).
+
 ## Commands
 
 Type `help` in the shell. Main ones:

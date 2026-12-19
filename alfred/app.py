@@ -38,6 +38,9 @@ from alfred.actions.apps.launcher import AppLauncher
 from alfred.proactive.engine import ProactiveEngine
 from alfred.proactive.gate import ReplayCache, SuggestionGate
 from alfred.actions.apps.installed import InstalledApps
+from alfred.presence.owner import OwnerGuard
+from alfred.voice.voice import Voice
+from alfred.actions.browser.driver import BrowserDriver
 from alfred.memory.context_store import ContextStore
 from alfred.memory.rag import Retriever
 from alfred.actions.open_anything import OpenAnything
@@ -158,7 +161,7 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
         runtime.registry.register(name, component)
     web = WebActions(guard)
     shortcuts = Shortcuts(settings.data_dir / "shortcuts.json")
-    for name, component in (("web", web), ("shortcuts", shortcuts), ("followups", Followups()),
+    for name, component in (("web", web), ("browser", BrowserDriver(guard, settings.data_dir)), ("voice", Voice()), ("owner", OwnerGuard(settings.data_dir)), ("shortcuts", shortcuts), ("followups", Followups()),
                             ("opener", OpenAnything(web, shortcuts, InstalledApps(), launcher, guard))):
         runtime.registry.register(name, component)
 
