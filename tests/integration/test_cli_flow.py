@@ -15,5 +15,5 @@ def test_exit_from_active_mode_does_not_crash(runtime):
 
 
 def test_unknown_and_empty_commands(runtime):
-    assert "Unknown command" in handle_command(runtime, "nonsense")
+    assert "Unknown command" in handle_command(runtime, "stauts")      # a typo of a real command
     assert handle_command(runtime, "") == ""
