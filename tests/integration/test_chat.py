@@ -41,7 +41,7 @@ def test_single_unknown_word_is_a_typo_not_a_chat(runtime):
 def test_sentences_starting_with_a_command_word_are_chat_but_stop_stays_literal(runtime):
     llm = talk(runtime, '{"answer": "Today was busy."}', '{"answer": "ok"}')
     assert handle_command(runtime, "today was a long day") == "Today was busy."
-    assert handle_command(runtime, "open chrome for me please") == "ok"
+    assert handle_command(runtime, "habits are hard to build") == "ok"
     assert "halted" in handle_command(runtime, "stop everything now").lower()
     assert len(llm.prompts) == 2
 
@@ -84,14 +84,14 @@ def test_app_open_is_queued_and_needs_go(runtime):
     launcher._open = launched.append
     launcher._exists = lambda p: True
     talk(runtime, json.dumps({"tool": "propose_app", "args": {"app": "chrome"}}), '{"answer": "Queued chrome."}')
-    out = handle_command(runtime, "please open chrome for me")
+    out = handle_command(runtime, "could you get chrome started for me")      # model-proposed: needs your go
     assert "go 1 / skip 1" in out and launched == []
     assert "Opened chrome" in handle_command(runtime, "go 1") and launched == ["C:\\chrome.exe"]
 
 
 def test_unseen_app_cannot_be_queued(runtime):
     llm = talk(runtime, json.dumps({"tool": "propose_app", "args": {"app": "powershell"}}), '{"answer": "I cannot."}')
-    handle_command(runtime, "open powershell now")
+    handle_command(runtime, "could you get powershell going")
     assert "never seen" in llm.prompts[1] and handle_command(runtime, "actions").startswith("No actions")
 
 
@@ -99,3 +99,15 @@ def test_halted_alfred_does_not_chat(runtime):
     llm = talk(runtime)
     handle_command(runtime, "stop")
     assert "Cannot do that" in handle_command(runtime, "hello there") and llm.prompts == []
+
+
+def test_typed_open_request_opens_directly_without_the_model(runtime):
+    now = time.time()
+    runtime.registry.get("activity_store").add(Segment(now - 600, now - 300, "chrome", "C:\\chrome.exe", "x"))
+    launched = []
+    launcher = runtime.registry.get("launcher")
+    launcher._open = launched.append
+    launcher._exists = lambda p: True
+    llm = talk(runtime)
+    assert "Opened chrome" in handle_command(runtime, "please open chrome for me")
+    assert launched == ["C:\\chrome.exe"] and llm.prompts == []

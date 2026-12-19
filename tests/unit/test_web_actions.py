@@ -49,7 +49,7 @@ def test_phrases_are_understood(text, expected):
 
 
 @pytest.mark.parametrize("text", [
-    "hello", "open chrome", "open", "play", "youtube", "how long was I in excel today",
+    "hello", "open", "play", "youtube", "how long was I in excel today",
     "watch my screen carefully", "today was a long day", "ask how long I was in excel", "review week", ""])
 def test_everything_else_is_left_alone(text):
     assert parse_intent(text) is None

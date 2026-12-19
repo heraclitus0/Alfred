@@ -115,6 +115,21 @@ again                                                             (repeats the l
 Small typos in site names are tolerated (`open yotube`, `open gmial`). App names such as `open chrome` are never
 mistaken for sites.
 
+Open anything, on the laptop or the web:
+
+```
+open netflix                      -> the Netflix app if it is installed (Start menu / taskbar), else netflix.com
+open netflix app on laptop taskbar   (forces the installed app)      open colab in browser   (forces the website)
+open chrome | open notepad | open github desktop                    (any installed Windows app, even Store apps)
+open colab | gmail | github | claude | drive | docs | sheets | calendar | whatsapp | notion | figma | ...
+open gmail, github and notion                                        (several at once)
+remember my course as https://example.com/c1   then   open my course   (your own shortcuts, https only)
+remove shortcut my course          apps   (lists sites, shortcuts, installed apps)
+```
+Order: your shortcut, an installed app with exactly that name, a known site, a close installed app, an app
+Alfred has seen. Only entries from your own Start menu / taskbar are ever launched; your words choose
+among them and are never run as a command line. Windows only for installed apps (sites work anywhere).
+
 Moods: happy, sad, chill, calm, focus, study, workout, gym, energetic, party, romantic, sleep, angry,
 nostalgic, morning, driving, motivated, lofi, bollywood.
 

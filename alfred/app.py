@@ -37,6 +37,9 @@ from alfred.autonomy.ladder import TrustLadder
 from alfred.actions.apps.launcher import AppLauncher
 from alfred.proactive.engine import ProactiveEngine
 from alfred.proactive.gate import ReplayCache, SuggestionGate
+from alfred.actions.apps.installed import InstalledApps
+from alfred.actions.open_anything import OpenAnything
+from alfred.actions.web.shortcuts import Shortcuts
 from alfred.actions.web.sites import WebActions
 from alfred.assistant.intents import Followups
 from alfred.assistant.actions import ActionQueue
@@ -144,7 +147,12 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
     files = FileIndex(settings.file_roots)
     toolbox = ToolBox(store, files, launcher, queue, guard)
     assistant = Assistant(toolbox, llm_client, settings, guard)
-    for name, component in (("actions", queue), ("files", files), ("toolbox", toolbox), ("assistant", assistant), ("web", WebActions(guard)), ("followups", Followups()), ("settings", settings)):
+    for name, component in (("actions", queue), ("files", files), ("toolbox", toolbox), ("assistant", assistant), ("settings", settings)):
+        runtime.registry.register(name, component)
+    web = WebActions(guard)
+    shortcuts = Shortcuts(settings.data_dir / "shortcuts.json")
+    for name, component in (("web", web), ("shortcuts", shortcuts), ("followups", Followups()),
+                            ("opener", OpenAnything(web, shortcuts, InstalledApps(), launcher, guard))):
         runtime.registry.register(name, component)
 
     heartbeat = Heartbeat(

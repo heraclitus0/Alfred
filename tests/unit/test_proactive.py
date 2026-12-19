@@ -290,8 +290,8 @@ def test_cli_flow_with_a_fake_laptop(settings, monkeypatch):
     from alfred.cli.commands import handle_command
     rt = build_runtime(settings)
     rt.boot()
-    assert "never seen" in handle_command(rt, "open code")
-    assert "Apps Alfred can open: none" in handle_command(rt, "open")
+    assert "could not find 'code'" in handle_command(rt, "open code")
+    assert "Sites:" in handle_command(rt, "open")
     assert "No open suggestions" in handle_command(rt, "pending")
     assert "No feedback yet" in handle_command(rt, "trust")
     assert "Give the suggestion number" in handle_command(rt, "accept abc")

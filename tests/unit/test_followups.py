@@ -27,7 +27,8 @@ def test_typos_in_site_names(phrase, site):
 
 @pytest.mark.parametrize("phrase", ["open chrome", "open notepad", "open vscode", "open code", "open excel"])
 def test_app_names_are_not_mistaken_for_sites(phrase):
-    assert parse_intent(phrase) is None
+    intent = parse_intent(phrase)
+    assert intent is not None and intent.kind == "open_any"       # resolved later against what is installed
 
 
 def test_typo_in_youtube_word_inside_sentence():

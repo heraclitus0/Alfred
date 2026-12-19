@@ -228,13 +228,10 @@ def _trust(runtime, arg: str) -> str:
                      for e in entries)
 
 
-@command("open", "open <app>: open an app Alfred has seen you use")
+@command("open", "open <anything>: an installed app, a website, or a shortcut you saved (no argument lists them)")
 def _open(runtime, arg: str) -> str:
-    launcher = runtime.registry.get("launcher")
-    if not arg:
-        return "Apps Alfred can open: " + (", ".join(launcher.known_apps()) or "none seen yet")
-    launcher.launch(arg, "user")
-    return f"Opened {arg}."
+    opener = runtime.registry.get("opener")
+    return opener.listing() if not arg else opener.open(arg)
 
 
 @command("score", "replay your history and measure how good Alfred's suggestions would have been")
@@ -399,9 +396,17 @@ def _run_intent(runtime, intent) -> str:
     if intent.kind == "need_query":
         runtime.registry.get("followups").ask("youtube", newest=intent.extra == "newest")
         return "What should I look for on YouTube? (tell me, or say 'cancel')"
+    if intent.kind in ("open_site", "open_any"):
+        return runtime.registry.get("opener").open(intent.arg, intent.extra)
+    if intent.kind == "list_apps":
+        return runtime.registry.get("opener").listing()
+    if intent.kind == "shortcut_add":
+        name = runtime.registry.get("shortcuts").add(intent.arg, intent.extra)
+        return f"Saved. Say 'open {name}' any time."
+    if intent.kind == "shortcut_remove":
+        removed = runtime.registry.get("shortcuts").remove(intent.arg)
+        return f"Removed the shortcut '{intent.arg}'." if removed else f"I have no shortcut called '{intent.arg}'."
     web = runtime.registry.get("web")
-    if intent.kind == "open_site":
-        return web.open_site(intent.arg).message
     if intent.kind == "play":
         return web.play(intent.arg, newest=intent.extra == "newest").message
     if intent.kind == "play_mood":
