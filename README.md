@@ -84,8 +84,8 @@ alfred[learn]> and yesterday?              <- follow-ups work (short memory, thi
 alfred[learn]> open chrome for me          <- queued; nothing opens until you type: go 1
 ```
 
-Anything that is not a command and has two or more words (or ends with `?`) is a conversation; a single
-mistyped word gets a "did you mean" hint. `reset` clears the conversation. Chat is read-only: opening an
+Anything that is not a command is a conversation (including one-word greetings like `hi`); only a one-word
+near-miss of a real command, like `stauts`, gets a "did you mean" hint. `reset` clears the conversation. Chat is read-only: opening an
 app, file or folder is only ever *queued* for your `go`. If the model is not running you get a clear
 message and every command still works. `stop` halts chat as well.
 

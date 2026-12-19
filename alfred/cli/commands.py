@@ -383,16 +383,18 @@ def _is_sentence_not_command(name: str, arg: str) -> bool:
     return name == "open" and " " in arg          # app names are one word: "open chrome for me" is talk
 
 
-def _looks_like_talk(raw: str) -> bool:
-    return len(raw.split()) >= 2 or raw.endswith("?")
+def _close_command(name: str) -> str | None:
+    """A mistyped command ('stauts') is a close match to a real one; 'hello' or 'hi' are not."""
+    import difflib
+    close = difflib.get_close_matches(name, COMMANDS, n=1, cutoff=0.8)
+    return close[0] if close else None
 
 
 def _chat_or_hint(runtime, raw: str, name: str) -> str:
-    """Anything that is not a command is a conversation with Alfred; a lone mistyped word is a typo."""
-    if not _looks_like_talk(raw):
-        import difflib
-        close = difflib.get_close_matches(name, COMMANDS, n=1)
-        return f"Unknown command '{name}'." + (f" Did you mean '{close[0]}'?" if close else " Type 'help'.")
+    """Anything that is not a command is a conversation with Alfred. Only a one-word near-miss of a
+    real command is treated as a typo."""
+    if len(raw.split()) == 1 and not raw.endswith("?") and _close_command(name):
+        return f"Unknown command '{name}'. Did you mean '{_close_command(name)}'?"
     try:
         return runtime.registry.get("assistant").ask(raw)
     except LLMError as exc:

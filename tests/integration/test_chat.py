@@ -46,6 +46,14 @@ def test_sentences_starting_with_a_command_word_are_chat_but_stop_stays_literal(
     assert len(llm.prompts) == 2
 
 
+def test_single_word_greetings_are_chat_not_typos(runtime):
+    llm = talk(runtime, '{"answer": "Hi there!"}', '{"answer": "Hello!"}', '{"answer": "Thanks!"}')
+    assert handle_command(runtime, "hi") == "Hi there!"
+    assert handle_command(runtime, "hello") == "Hello!"     # close to 'help' by letters, but not a typo of it
+    assert handle_command(runtime, "thanks") == "Thanks!"
+    assert len(llm.prompts) == 3
+
+
 def test_question_mark_makes_a_single_word_a_question(runtime):
     talk(runtime, '{"answer": "Fine."}')
     assert handle_command(runtime, "hi?") == "Fine."
