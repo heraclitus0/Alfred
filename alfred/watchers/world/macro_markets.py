@@ -1,1 +1,0 @@
-class MacroMarketsWatcher: pass

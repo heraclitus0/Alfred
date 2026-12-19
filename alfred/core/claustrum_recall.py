@@ -2,7 +2,7 @@ from __future__ import annotations
 import json
 import datetime
 import urllib.request
-from typing import Any
+
 
 
 class ClaustumRecall:

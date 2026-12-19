@@ -1,1 +1,0 @@
-class MissionScorer: pass
