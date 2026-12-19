@@ -17,7 +17,7 @@ from alfred.mood.reader import is_crisis, is_feeling_statement
 class Intent:
     kind: str          # open_site | play | play_mood | recent_music | ask_ai | about_self | search | need_query
     #       | open_any | list_apps | shortcut_add | shortcut_remove | remember | recall
-    #       | play_on | play_in_app | netflix_top
+    #       | play_on | play_in_app | netflix_top | desktop_click
     arg: str = ""
     extra: str = ""    # prompt text, or "newest"
 
@@ -96,6 +96,11 @@ def parse_intent(raw: str) -> Intent | None:
          or re.search(rf"\bplay\s+music\s+(?:for|to)\s+(?:a\s+|my\s+)?({moods})\b", low))
     if m:
         return Intent("play_mood", m.group(1))
+
+    # ---- click/press a named button inside an app on your desktop: "click play in spotify" ----
+    m = re.match(r"^(?:click|press|tap|hit)\s+(?:on\s+)?(?:the\s+)?(.+?)\s+(?:in|on|inside)\s+(?:the\s+)?(.+?)(?:\s+app)?$", text, re.I)
+    if m and m.group(1).lower() not in _VAGUE:
+        return Intent("desktop_click", m.group(2).strip().lower(), m.group(1).strip())
 
     # ---- play X on Netflix / Spotify (never YouTube): "play top 1 movie in india in netflix" ----
     m = re.match(r"^(?:play|watch|put on)\s+(.+?)\s+(?:on|in|from|via|using)\s+(?:the\s+)?(netflix|spotify)(\s+app)?$", text, re.I)

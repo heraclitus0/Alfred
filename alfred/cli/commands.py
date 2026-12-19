@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+from alfred.actions.desktop.control import NeedsApproval
 from alfred.exceptions import AlfredError, LLMError
 from alfred.core.mode_memory import remember_mode
 from alfred.types import ConsultationType, Mode
@@ -471,6 +472,15 @@ def _run_intent(runtime, intent) -> str:
         return web.search(intent.arg, intent.extra).message
     browser = runtime.registry.get("browser") if runtime.registry.has("browser") else None
     driving = browser is not None and browser.enabled
+    desk = runtime.registry.get("desktop") if runtime.registry.has("desktop") else None
+    if intent.kind == "desktop_click":
+        if desk is None or not desk.enabled:
+            return "Desktop control is off. Say 'desktop on' (and 'desktop allow <app>' once per app) and I will click inside your apps."
+        return desk.click(intent.arg, intent.extra)
+    if intent.kind in ("play_on", "play_in_app", "netflix_top"):
+        service = "netflix" if intent.kind == "netflix_top" else intent.arg
+        if _app_is_drivable(runtime, desk, service):
+            return _play_in_desktop_app(runtime, desk, service, intent)
     if intent.kind == "play_on":
         if driving and intent.arg in ("netflix", "spotify"):
             return browser.run(f"{intent.arg}_play", q=intent.extra)
@@ -496,12 +506,84 @@ def _log_action(runtime, message: str) -> None:
         runtime.registry.get("context").add("action", message.split("\n")[0], source="alfred")
 
 
+def _app_is_drivable(runtime, desk, service: str) -> bool:
+    """Desktop control is on, works here, and the app is running or installed: then the real app is used, not a browser."""
+    if desk is None or not desk.enabled or desk.usable() or service not in ("netflix", "spotify"):
+        return False
+    installed = runtime.registry.get("opener").installed
+    return desk.has_window(service) or installed.exact(service) is not None
+
+
+def _play_in_desktop_app(runtime, desk, service: str, intent) -> str:
+    prefix = ""
+    if not desk.has_window(service):
+        desk.allowed_check(service)                       # ask for approval before even launching the app
+        prefix = runtime.registry.get("opener").open(service, "app") + "\n"
+    if intent.kind == "netflix_top":
+        return prefix + desk.play(service, "", kind=intent.extra or "movie", top=True)
+    return prefix + desk.play(service, intent.extra)
+
+
 _BROWSER_HINT = "\nTo let me also pick your profile and press play, say 'browser on' (see the README)."
 
 
 def _has_playwright() -> bool:
     import importlib.util
     return importlib.util.find_spec("playwright") is not None
+
+
+@command("desktop", "desktop [on|off|status|allow <app>|revoke <app>|look <app>|click <app> <name>|press <app> <key>|type <app> <text>]: control apps on your desktop/taskbar")
+def _desktop(runtime, arg: str) -> str:
+    d = runtime.registry.get("desktop")
+    sub, _, rest = arg.strip().partition(" ")
+    rest = rest.strip()
+    if sub in ("", "status"):
+        reason = d.usable()
+        return (f"Desktop control is {'ON' if d.enabled else 'off'}. " + (f"Not usable here: {reason}\n" if reason else "Ready.\n")
+                + "Apps I may control: " + (", ".join(d.allowed_apps()) or "none yet (say: desktop allow netflix)")
+                + "\nI read button names only when you ask, never take screenshots, never type passwords, and never click "
+                  "buttons that pay, send, delete or sign out.")
+    if sub == "on":
+        reason = d.usable()
+        if reason:
+            return reason
+        d.set_enabled(True)
+        return "Desktop control is ON. Next: desktop allow netflix   (once per app), then: play top 1 movie on netflix"
+    if sub == "off":
+        d.set_enabled(False)
+        return "Desktop control is off."
+    if sub == "allow":
+        return d.allow(rest)
+    if sub == "revoke":
+        return d.revoke(rest)
+    app, _, tail = rest.partition(" ")
+    if sub == "look" and app:
+        return d.look(rest)
+    if sub == "click" and app and tail.strip():
+        return d.click(app, tail.strip())
+    if sub == "press" and app and tail.strip():
+        return d.press(app, tail.strip())
+    if sub == "type" and app and tail.strip():
+        return d.type(app, tail.strip())
+    return "Use: desktop on | off | status | allow <app> | revoke <app> | look <app> | click <app> <name> | press <app> <key> | type <app> <text>"
+
+
+@command("companion", "companion [default text|default companion]: talk to Alfred face to face (camera window, 'hi Alfred', spoken replies)")
+def _companion(runtime, arg: str) -> str:
+    from alfred.companion import missing_parts, run_companion
+    word = arg.strip().lower()
+    data_dir = runtime.registry.get("settings").data_dir
+    if word.startswith("default"):
+        choice = word.partition(" ")[2].strip()
+        if choice not in ("text", "companion"):
+            return "Use: companion default text   or   companion default companion"
+        (data_dir / "interface.txt").write_text(choice, encoding="utf-8")
+        return f"Alfred will start in {'the text prompt' if choice == 'text' else 'face-to-face mode'} next time (alfred --text / --companion override)."
+    gone = missing_parts()
+    if gone:
+        return "Face-to-face mode needs:  pip install " + " ".join(gone)
+    print("Opening the camera window... say 'hi Alfred'. Press Q or say 'close camera' to come back here.", flush=True)
+    return run_companion(runtime)
 
 
 @command("browser", "browser [on|off|status|login <site>|send <claude|chatgpt> <prompt>]: let Alfred drive its own browser window")
@@ -655,6 +737,8 @@ def _try_intents(runtime, raw: str):
                 _log_action(runtime, message)
         return "\n".join(messages)
     except AlfredError as exc:
+        if isinstance(exc, NeedsApproval) and intents:
+            follow.remember(intents)                      # so 'again' repeats it once you have said 'desktop allow <app>'
         return f"Cannot do that: {exc}"
 
 

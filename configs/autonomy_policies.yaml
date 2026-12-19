@@ -24,6 +24,9 @@ domains:
   assistant_action:
     sensitivity: medium
     approval: true
+  desktop_control:
+    sensitivity: medium
+    approval: false      # per-app approval is asked inside DesktopControl ('desktop allow <app>')
   app_launch:
     sensitivity: low
     approval: ladder

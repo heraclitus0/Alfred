@@ -41,6 +41,7 @@ from alfred.actions.apps.installed import InstalledApps
 from alfred.presence.owner import OwnerGuard
 from alfred.voice.voice import Voice
 from alfred.actions.browser.driver import BrowserDriver
+from alfred.actions.desktop import DesktopControl, UiaBackend
 from alfred.memory.context_store import ContextStore
 from alfred.memory.rag import Retriever
 from alfred.actions.open_anything import OpenAnything
@@ -161,7 +162,7 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
         runtime.registry.register(name, component)
     web = WebActions(guard)
     shortcuts = Shortcuts(settings.data_dir / "shortcuts.json")
-    for name, component in (("web", web), ("browser", BrowserDriver(guard, settings.data_dir)), ("voice", Voice()), ("owner", OwnerGuard(settings.data_dir)), ("shortcuts", shortcuts), ("followups", Followups()),
+    for name, component in (("web", web), ("browser", BrowserDriver(guard, settings.data_dir)), ("desktop", DesktopControl(guard, settings.data_dir, UiaBackend(), settings.blocked_apps)), ("voice", Voice()), ("owner", OwnerGuard(settings.data_dir)), ("shortcuts", shortcuts), ("followups", Followups()),
                             ("opener", OpenAnything(web, shortcuts, InstalledApps(), launcher, guard))):
         runtime.registry.register(name, component)
 
