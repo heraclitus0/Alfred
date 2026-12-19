@@ -17,7 +17,7 @@ from alfred.mood.reader import is_crisis, is_feeling_statement
 class Intent:
     kind: str          # open_site | play | play_mood | recent_music | ask_ai | about_self | search | need_query
     #       | open_any | list_apps | shortcut_add | shortcut_remove | remember | recall
-    #       | play_on | play_in_app | netflix_top | desktop_click | see_me
+    #       | play_on | play_in_app | netflix_top | desktop_click | see_me | remind | reminders_list | reminders_clear
     arg: str = ""
     extra: str = ""    # prompt text, or "newest"
 
@@ -58,6 +58,16 @@ def parse_intent(raw: str) -> Intent | None:
     # ---- someone who may be in danger: always first, always the same careful reply, never the model ----
     if is_crisis(low):
         return Intent("crisis")
+
+    # ---- reminders and timers: understood by plain code ----
+    from alfred.assistant.reminders import CLEAR, LIST, is_reminder_request
+    stripped = raw.strip().strip(" .!?")
+    if LIST.match(stripped):
+        return Intent("reminders_list")
+    if CLEAR.match(stripped):
+        return Intent("reminders_clear")
+    if is_reminder_request(stripped):
+        return Intent("remind", stripped)
 
     # ---- "can you see me?": answered from real camera state, never by the model ----
     if re.fullmatch(r"(?:alfred[, ]+)?(?:can|do|could) you (?:actually )?(?:see|hear) me(?: (?:now|right now|properly))?\??|"

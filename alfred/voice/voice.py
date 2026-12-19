@@ -67,6 +67,9 @@ def record_until_silence(max_seconds: float = 10.0):
     return np.concatenate(chunks)
 
 
+HINT_PROMPT = "Hi Alfred. Hey Alfred, open Netflix. Alfred, play music on Spotify. Alfred, can you see me?"   # teaches it the name
+
+
 class WhisperTranscriber:
     def __init__(self, model: str | None = None, language: str | None = None) -> None:
         self.model_name = model or os.environ.get("ALFRED_VOICE_MODEL", "tiny.en")
@@ -86,7 +89,8 @@ class WhisperTranscriber:
     def __call__(self, audio) -> str:
         if self._model is None:
             self.preload()
-        segments, _ = self._model.transcribe(audio, language=self.language, vad_filter=True, beam_size=1)
+        segments, _ = self._model.transcribe(audio, language=self.language, vad_filter=True, beam_size=1,
+                                             initial_prompt=HINT_PROMPT)
         return " ".join(s.text.strip() for s in segments).strip()
 
 
@@ -170,7 +174,7 @@ def _speakable(text: str) -> str:
 # What may be run by voice. Everything else must be typed: a sentence you did not mean, or sound from a video
 # playing nearby, must not be able to change settings or erase memory.
 VOICE_COMMANDS = {"status", "today", "brief", "review", "resume", "habits", "suggest", "why", "score", "help", "actions",
-                  "pending", "go", "skip", "stop", "accept", "dismiss", "ask", "consult", "world", "reset", "memory"}
+                  "pending", "go", "skip", "doctor", "stop", "accept", "dismiss", "ask", "consult", "world", "reset", "memory"}
 VOICE_BLOCKED_INTENTS = {"shortcut_add", "shortcut_remove"}
 
 

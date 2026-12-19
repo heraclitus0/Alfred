@@ -23,6 +23,18 @@ COMPANION_NOTICE = (
     "Prefer typing? Start with:  alfred --text   (or:  companion default text)")
 
 
+def _announce(runtime, text: str) -> None:
+    """A reminder is due: say it on screen, as a Windows notification, and aloud if voice is on."""
+    print(f"\n[reminder] {text}", flush=True)
+    try:
+        from alfred.notifications.toast import send_toast
+        send_toast("Alfred", text)
+    except Exception:
+        pass
+    if runtime.registry.has("voice"):
+        runtime.registry.get("voice").say(text)
+
+
 def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     runtime = build_runtime()
@@ -34,6 +46,10 @@ def main(argv: list[str] | None = None) -> None:
     heartbeat = runtime.registry.get("heartbeat")
     heartbeat.start()
     runtime.start_workers()
+    reminders = runtime.registry.get("reminders")
+    reminders.announce = lambda text: _announce(runtime, text)
+    reminders.tick()                                      # anything that came due while Alfred was off
+    reminders.start()
     try:
         mode, why = choose_interface(argv, settings.data_dir)
         if why:
@@ -48,6 +64,7 @@ def main(argv: list[str] | None = None) -> None:
         else:
             AlfredShell(runtime).run()
     finally:
+        reminders.stop()
         runtime.stop_workers()
         runtime.registry.get("sampler").close()
         heartbeat.stop()

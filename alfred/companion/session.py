@@ -10,6 +10,7 @@ What it does and does not do (also shown in the window):
 from __future__ import annotations
 
 import importlib.util
+import os
 import queue
 import threading
 import time
@@ -153,7 +154,8 @@ def _wrap(text: str, width: int = 62, lines: int = 3) -> list[str]:
 
 class CvScreen:
     """OpenCV camera + preview window. The window says what is on and what is not recorded."""
-    TITLE = "Alfred (press Q, or say 'close camera')"
+    TITLE = "Alfred (Q = quit, S = silence)"
+    last_key = 0
 
     def __init__(self, index: int | None = None) -> None:
         import os
@@ -187,6 +189,7 @@ class CvScreen:
             y += 22
         cv2.imshow(self.TITLE, shown)
         key = cv2.waitKey(1) & 0xFF
+        self.last_key = key
         try:
             gone = cv2.getWindowProperty(self.TITLE, cv2.WND_PROP_VISIBLE) < 1
         except Exception:
@@ -204,7 +207,7 @@ class CvScreen:
 
 
 def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None = None, companion: Companion | None = None,
-                  max_frames: int | None = None) -> str:
+                  max_frames: int | None = None, greet: bool = True) -> str:
     """Open the camera window and talk until you close it. Returns a short closing line."""
     screen = screen or CvScreen()
     voice = voice or runtime.registry.get("voice")
@@ -213,7 +216,27 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
     owner = runtime.registry.get("owner") if runtime.registry.has("owner") else None
     heard: queue.Queue[str] = queue.Queue()
     stop = threading.Event()
-    state = {"status": "Say 'hi Alfred'", "you": "", "alfred": "", "muted": 0, "busy": False, "problem": ""}
+    show_heard = os.environ.get("ALFRED_SHOW_HEARD", "1") != "0"
+    state = {"heard": "", "status": "Say 'hi Alfred'", "you": "", "alfred": "", "muted": 0, "busy": False, "problem": ""}
+
+    speak_lock = threading.Lock()
+
+    def say_now(line: str) -> None:
+        """Speak one line with the microphone muted (so Alfred never hears itself). Safe to call from any thread."""
+        with speak_lock:
+            state["busy"] = True
+            state["muted"] += 1
+            state["alfred"], state["status"] = line, "Speaking... (press S to silence)"
+            print(f"alfred> {line}", flush=True)
+            try:
+                voice.say(line)
+                waiter = getattr(voice.speaker, "wait", None)
+                if waiter:
+                    waiter(60.0)
+            finally:
+                state["muted"] += 1
+                state["busy"] = False
+                state["status"] = "Listening (awake)" if companion.awake else "Say 'hi Alfred'"
 
     def listener() -> None:
         state["status"] = "Loading the speech model (first time downloads it)..."
@@ -226,6 +249,8 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
             stop.set()
             return
         state["status"] = "Say 'hi Alfred'"
+        if greet:
+            say_now("Ready. Say hi Alfred.")
         while not stop.is_set():
             if state["busy"]:
                 time.sleep(0.15)
@@ -244,6 +269,10 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
                 time.sleep(0.5)
                 continue
             if text and not state["busy"] and epoch == state["muted"]:   # drop anything heard while Alfred was talking
+                mine = companion.relevant(text)
+                if show_heard:                                         # on this screen only; never saved
+                    print(f'[heard] "{text}"' + ("" if mine else "   (not for me: say 'hi Alfred' first)"), flush=True)
+                    state["heard"] = ("Heard: " if mine else "Not for me: ") + text
                 heard.put(text)
 
     def brain() -> None:
@@ -264,13 +293,7 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
                 if reply.heard:
                     state["you"] = reply.heard
                 for line in reply.say:
-                    state["alfred"] = line
-                    state["status"] = "Speaking..."
-                    print(f"alfred> {line}", flush=True)
-                    voice.say(line)
-                    waiter = getattr(voice.speaker, "wait", None)
-                    if waiter:
-                        waiter(60.0)
+                    say_now(line)
                 if reply.quit:
                     stop.set()
             except Exception as exc:
@@ -280,6 +303,17 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
                 state["muted"] += 1
                 state["busy"] = False
 
+    reminders = runtime.registry.get("reminders") if runtime.registry.has("reminders") else None
+    old_announce = reminders.announce if reminders is not None else None
+    if reminders is not None:
+        reminders.announce = lambda text: say_now(text)          # reminders are spoken properly, not over your voice
+    try:                                                          # load the model now so the first real question is quick
+        llm = runtime.registry.get("assistant").llm
+        warm = getattr(llm, "warm", None)
+        if warm:
+            threading.Thread(target=warm, daemon=True, name="alfred-warmup").start()
+    except Exception:
+        pass
     old_camera, old_speaking = (owner.camera if owner is not None else None), voice.speaking
     screen.open()
     if owner is not None:
@@ -298,12 +332,16 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
                 continue
             shared.push(frame)
             lines = [state["status"]]
+            if state["heard"]:
+                lines += _wrap(state["heard"], lines=1)
             if state["you"]:
                 lines += _wrap("You: " + state["you"], lines=1)
             if state["alfred"]:
                 lines += _wrap("Alfred: " + state["alfred"], lines=2)
             if not screen.show(frame, lines):
                 break
+            if getattr(screen, "last_key", 0) in (ord("s"), ord("S")):
+                voice.stop()                                      # S = be quiet right now
             frames += 1
             if max_frames is not None and frames >= max_frames:
                 break
@@ -313,6 +351,8 @@ def run_companion(runtime, screen=None, voice=None, shared: SharedCamera | None 
         for t in threads:
             t.join(timeout=2.0)
         screen.close()
+        if reminders is not None:
+            reminders.announce = old_announce
         voice.speaking = old_speaking
         if owner is not None:
             owner.camera = old_camera
