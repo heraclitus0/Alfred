@@ -83,3 +83,21 @@ def test_is_substantive_rejects_error_markers():
 def test_default_model_is_configurable(monkeypatch):
     monkeypatch.setenv("ALFRED_MODEL", "gemma4:12b")
     assert Settings.from_env().model == "gemma4:12b"
+
+
+def test_assistant_requests_json_mode_and_low_temperature_others_do_not():
+    sent = []
+
+    def capture(req, timeout=None):
+        sent.append(json.loads(req.data))
+        return FakeResponse(json.dumps({"response": "{}"}).encode())
+
+    client = OllamaConsultClient("llama3.2:3b", opener=capture)
+    client.ask("q", consultation_type="assistant")
+    client.ask("q", consultation_type="world")
+    assert sent[0]["format"] == "json" and sent[0]["options"]["temperature"] == 0.2
+    assert "format" not in sent[1] and "options" not in sent[1]
+
+
+def test_default_model_is_llama_3_2_3b():
+    assert Settings().model == "llama3.2:3b"

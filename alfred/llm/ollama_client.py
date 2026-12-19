@@ -25,7 +25,13 @@ class OllamaConsultClient(BaseConsultClient):
         self._open = opener
 
     def ask(self, prompt: str, thread_id: str | None = None, consultation_type: str | None = None) -> str:
-        body = json.dumps({"model": self.model, "prompt": prompt, "stream": False}).encode()
+        payload = {"model": self.model, "prompt": prompt, "stream": False}
+        if consultation_type == "assistant":
+            # The assistant protocol is one JSON object per reply. Forcing JSON makes small models
+            # (3B) far more reliable, and a low temperature keeps tool choices steady.
+            payload["format"] = "json"
+            payload["options"] = {"temperature": 0.2}
+        body = json.dumps(payload).encode()
         request = urllib.request.Request(self.url, data=body, headers={"Content-Type": "application/json"})
         try:
             with self._open(request, timeout=self.timeout) as response:

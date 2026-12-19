@@ -8,7 +8,7 @@ from typing import Mapping
 
 from alfred.constants import DATA_DIR
 
-DEFAULT_MODEL = "qwen3.5:9b"
+DEFAULT_MODEL = "llama3.2:3b"
 DEFAULT_REDACT_PATTERNS = (
     r"[\w.+-]+@[\w-]+\.[\w.-]+",   # email addresses
     r"\b\d{6,}\b",                  # long numbers (account, phone, id)

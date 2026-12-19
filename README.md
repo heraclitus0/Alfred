@@ -56,7 +56,7 @@ python -m alfred            # or: python scripts/run_cli.py
 ```
 
 The language model defaults to a local [Ollama](https://ollama.com) model. Install Ollama, then
-`ollama pull qwen3.5:9b` (suggested for 16 GB RAM; use `qwen3.5:4b` on 8 GB). Change `ALFRED_MODEL` in `.env`
+`ollama pull llama3.2:3b` (Llama 3.2 3B Instruct, the default; try `qwen3.5:9b` on 16 GB RAM for better answers). Change `ALFRED_MODEL` in `.env`
 to use another. `ALFRED_OLLAMA_URL` can point at another computer on your network. Set
 `ALFRED_BACKEND=stub` to try Alfred offline with placeholder answers.
 
