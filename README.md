@@ -195,6 +195,24 @@ typing action, so they cannot enter a password or card. Off by default. Selector
 Netflix redesigns, put a fixed recipe in `data/browser_recipes.json` (checked the same way). Netflix may not like automation, so
 use it on your own account at your own risk. Not verified against live Netflix by me (tested against a local stand-in site).
 
+## Face to face (the main way to use Alfred)
+
+    pip install opencv-python numpy sounddevice faster-whisper pywinauto
+    alfred                      (starts face to face when those are installed; `alfred --text` gives the old prompt)
+
+A camera window opens showing you. Say **"hi Alfred"** and it answers aloud ("Hi, I can see you"), then take commands in
+plain speech for 30 seconds without repeating its name: "play top 1 movie on netflix", "open collab", "how was my week".
+Say "bye Alfred" to let it sleep (it keeps listening for its name) or "close camera" / press Q to stop.
+
+Privacy, plainly: the camera and microphone are on **only while that window is open**. Pictures live in memory for
+a moment and are never saved. Everything you say that is not addressed to Alfred is thrown away unread: not stored,
+not logged, not sent anywhere. The mic is muted while Alfred speaks. Speech recognition runs on your laptop (Whisper).
+With `vision on` it answers only when it sees *you*; anyone else gets a refusal. Dangerous commands (erase memory,
+change modes, desktop allow, shortcuts) still have to be typed, not spoken. It does not read your facial expression.
+`companion default text` makes the prompt the default; the typed commands all still work (`companion` starts the camera mode).
+
+Not verified by me: real camera, microphone, Whisper accuracy and speech on your machine (tested with fakes).
+
 ## Control the apps on your desktop and taskbar (Netflix, Spotify, anything)
 
 This drives the **real app**, not a browser. `pip install pywinauto` (Windows), then:

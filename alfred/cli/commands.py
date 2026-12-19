@@ -568,6 +568,24 @@ def _desktop(runtime, arg: str) -> str:
     return "Use: desktop on | off | status | allow <app> | revoke <app> | look <app> | click <app> <name> | press <app> <key> | type <app> <text>"
 
 
+@command("companion", "companion [default text|default companion]: talk to Alfred face to face (camera window, 'hi Alfred', spoken replies)")
+def _companion(runtime, arg: str) -> str:
+    from alfred.companion import missing_parts, run_companion
+    word = arg.strip().lower()
+    data_dir = runtime.registry.get("settings").data_dir
+    if word.startswith("default"):
+        choice = word.partition(" ")[2].strip()
+        if choice not in ("text", "companion"):
+            return "Use: companion default text   or   companion default companion"
+        (data_dir / "interface.txt").write_text(choice, encoding="utf-8")
+        return f"Alfred will start in {'the text prompt' if choice == 'text' else 'face-to-face mode'} next time (alfred --text / --companion override)."
+    gone = missing_parts()
+    if gone:
+        return "Face-to-face mode needs:  pip install " + " ".join(gone)
+    print("Opening the camera window... say 'hi Alfred'. Press Q or say 'close camera' to come back here.", flush=True)
+    return run_companion(runtime)
+
+
 @command("browser", "browser [on|off|status|login <site>|send <claude|chatgpt> <prompt>]: let Alfred drive its own browser window")
 def _browser(runtime, arg: str) -> str:
     driver = runtime.registry.get("browser")

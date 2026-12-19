@@ -101,6 +101,15 @@ class WindowsSpeaker:
              "$s.Speak($env:ALFRED_SAY)"],
             env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
+    def wait(self, timeout: float = 60.0) -> None:
+        """Block until the sentence has been spoken (so the microphone is not listening to Alfred's own voice)."""
+        proc = self._proc
+        if proc is not None:
+            try:
+                proc.wait(timeout=timeout)
+            except Exception:
+                pass
+
     def stop(self) -> None:
         if self._proc and self._proc.poll() is None:
             self._proc.terminate()
