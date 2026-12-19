@@ -296,7 +296,27 @@ def test_cli_flow_with_a_fake_laptop(settings, monkeypatch):
     assert "No feedback yet" in handle_command(rt, "trust")
     assert "Give the suggestion number" in handle_command(rt, "accept abc")
     assert "Cannot do that" in handle_command(rt, "accept 7")
-    assert "MONITORING" in handle_command(rt, "777")
+    assert "SUGGEST" in handle_command(rt, "777")
     assert "Cannot do that" in handle_command(rt, "reflect")        # no routines yet
     handle_command(rt, "666")
     assert "halted" in handle_command(rt, "open code").lower()
+
+
+def test_engine_holds_back_suggestions_the_gate_rejects(db):
+    from alfred.proactive.gate import SuggestionGate
+    segs = []
+    for d in range(1, 8):
+        segs += evening(d, ROUTINE)
+    segs += evening(8, ["chrome"], hour=18)
+    now = datetime.datetime(2026, 12, 8, 18, 33).timestamp()
+    store = MemStore(segs)
+    st = Settings()
+    habits = HabitModel(store, st, clock=lambda: now)
+    habits.refresh()
+    ladder = TrustLadder(db, auto_after=3)
+    shown = []
+    gate = SuggestionGate(ladder, st, replay_precision=lambda key: 0.1)     # history says: always wrong
+    engine = ProactiveEngine(habits, ladder, AppLauncher(store, ActionGuard(Switch())), shown.append, st,
+                             mode_getter=lambda: Mode.MONITORING, clock=lambda: now, gate=gate)
+    engine.tick()
+    assert shown == [] and len(gate.held) >= 1

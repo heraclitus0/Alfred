@@ -7,3 +7,6 @@ class ComponentRegistry:
 
     def get(self, name: str):
         return self._components[name]
+
+    def has(self, name: str) -> bool:
+        return name in self._components

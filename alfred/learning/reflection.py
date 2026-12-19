@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import time
 
-from alfred.exceptions import ApprovalRequired, AlfredError, LLMError
+from alfred.exceptions import AlfredError, LLMError
 from alfred.llm.base import is_substantive
+from alfred.safety.privacy_gate import ensure_llm_allowed
 
 PROMPT = """You are helping a person improve their laptop routines. Below is a statistical summary of
 their habits (app names and percentages only). Give at most 3 short, concrete suggestions, such as
@@ -36,10 +37,7 @@ class Reflector:
         self.habits.refresh()
         if not self.habits.routines:
             raise AlfredError("No routines learned yet, so there is nothing to reflect on.")
-        if self.settings.backend not in ("ollama", "stub") and not self.settings.allow_cloud_reflection:
-            raise ApprovalRequired(
-                f"Habit summaries would be sent to the '{self.settings.backend}' cloud service. "
-                "Set ALFRED_ALLOW_CLOUD_REFLECTION=1 if you accept that, or use a local Ollama model.")
+        ensure_llm_allowed(self.settings, "Your habit summary")
         answer = self.llm.ask(PROMPT.format(summary=self.build_summary()), consultation_type="habit_reflection")
         if not is_substantive(answer):
             raise LLMError("The model's reflection was not usable.")

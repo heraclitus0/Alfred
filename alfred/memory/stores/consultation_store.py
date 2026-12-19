@@ -1,1 +1,0 @@
-class ConsultationStore: pass

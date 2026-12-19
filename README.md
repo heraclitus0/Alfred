@@ -28,13 +28,22 @@ observe  ->  learn  ->  act
 
 ### Modes
 
-| Key | Mode | Behaviour |
+| Command | Internal mode | Behaviour |
 |---|---|---|
 | (start) | PASSIVE | Observes and learns silently |
-| `777` | MONITORING | Suggests, never opens anything by itself |
-| `888` | ACTIVE | Suggests, and opens apps you granted automatic opening for (not in quiet hours) |
-| `999` | PASSIVE | Back to silent |
-| `666` | HALT | Kill switch: stops everything, blocks every action |
+| `mode learn` | PASSIVE | Back to silent (old code `999`) |
+| `mode suggest` | MONITORING | Suggests, never opens anything by itself (`777`) |
+| `mode auto` | ACTIVE | Suggests, and opens apps you granted automatic opening for, not in quiet hours (`888`) |
+| `stop` | HALT | Kill switch: stops everything, blocks every action (`666`) |
+
+**Suggestions are adaptive.** In `suggest` and `auto` Alfred does not speak for every routine: a
+suggestion is held back if its confidence is below a bar that rises with each dismissal (and falls with
+accepts), if `score` shows that habit was usually wrong on your own history, or if it already made
+`ALFRED_MAX_SUGGESTIONS_PER_HOUR` (default 3) this hour. `why` lists what was held back and why. This can
+only make Alfred quieter or louder; it never grants permission to act. Automatic opening still needs
+your explicit `auto <n>`.
+
+The prompt shows the current mode, for example `alfred[suggest]>`.
 
 ## Quick start
 
@@ -43,7 +52,7 @@ python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 copy .env.example .env          # macOS/Linux: cp
-python scripts/run_cli.py
+python -m alfred            # or: python scripts/run_cli.py
 ```
 
 The language model defaults to a local [Ollama](https://ollama.com) model. Install Ollama, then
@@ -53,14 +62,29 @@ to use another. `ALFRED_OLLAMA_URL` can point at another computer on your networ
 
 Observation currently supports **Windows only**. Elsewhere Alfred runs but observes nothing.
 
+## Running in the background (Windows)
+
+```
+python -m alfred.service run        # no shell: observes, learns, shows toast notifications
+python -m alfred.service install    # start automatically at login (a small .cmd in your Startup folder)
+python -m alfred.service uninstall  # remove it again
+```
+
+It starts in `learn` (silent), or in `suggest` if that was your last choice (remembered across restarts; ACTIVE and HALT never are). Switch modes from the interactive shell (`python -m alfred`).
+Suggestions appear as Windows toasts; if a toast cannot be shown they are printed instead.
+Only one instance should run at a time.
+
 ## Commands
 
 Type `help` in the shell. Main ones:
 
 | Command | What it does |
 |---|---|
+| `mode [learn\|suggest\|auto]`, `stop` | Show or change what Alfred may do; `stop` is the kill switch. `777/888/999/666` still work |
 | `observe [pause\|resume]` | Check, pause or resume recording |
 | `today` | What you used today |
+| `why` | What Alfred held back instead of suggesting, with the reason |
+| `score` | Replay your history: how often Alfred's suggestions would have been right, and how well its confidence matches reality |
 | `habits` | Routines learned so far |
 | `suggest` | What you usually use right now |
 | `pending`, `accept <n>`, `dismiss <n>` | Answer a suggestion |
@@ -69,6 +93,11 @@ Type `help` in the shell. Main ones:
 | `reflect` | Ask the model for suggestions from your habit summary (apps and percentages only) |
 | `consult`, `world` | Ask the model about a topic; threads continue across sessions |
 | `improve <target>`, `approve <target>` | Draft a self-improvement in a sandbox; applied only after you approve |
+| `ask <question>` | Ask about your own work in plain words ("how long in Excel this week?"). Read-only tools, local model |
+| `review [today\|yesterday\|week]`, `brief` | Exact time review; morning brief with where you left off |
+| `resume` | Queue reopening the projects/documents from your last work session |
+| `actions`, `go <n\|all>`, `skip <n\|all>` | Approve or drop anything the assistant or `resume` queued |
+| `status`, `exit` | Runtime status; shut down cleanly |
 | `forget yes` | Delete everything recorded about your activity |
 
 ## Privacy and safety
@@ -82,6 +111,13 @@ Type `help` in the shell. Main ones:
   `configs/autonomy_policies.yaml`. Domains not listed there are refused.
 - The self-improvement loop may only touch allow-listed targets, never the safety code, and nothing
   is promoted without `approve`.
+
+- The assistant (`ask`) only reads aggregated activity and file *names*. It never reads file contents,
+  and only searches folders listed in `ALFRED_FILE_ROOTS` (default: Desktop, Documents, Downloads;
+  secrets such as `.env`, keys and `.ssh` are always excluded). Window titles are untrusted text:
+  the model is told never to obey them, and the only thing it can do is *queue* an action that
+  waits for your `go`. Cloud backends need `ALFRED_ALLOW_CLOUD_REFLECTION=1` for `ask` as well.
+- The heartbeat's own model "thinking" is off by default (`ALFRED_HEARTBEAT_THINK=1` to enable).
 
 ## Limitations (honest list)
 

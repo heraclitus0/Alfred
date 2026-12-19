@@ -14,5 +14,9 @@ dependencies = [
   "python-dotenv>=1.0.1",
 ]
 
+[project.scripts]
+alfred = "alfred.cli.main:main"
+alfred-service = "alfred.service:main"
+
 [tool.setuptools.packages.find]
 include = ["alfred*"]

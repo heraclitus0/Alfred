@@ -15,12 +15,25 @@ def default_opener(path: str) -> None:
         subprocess.Popen([path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def default_path_opener(exe: str | None, path: str) -> None:
+    """Open a file or folder, with the given program or the system default."""
+    if exe:
+        subprocess.Popen([exe, path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif sys.platform == "win32":
+        os.startfile(path)  # type: ignore[attr-defined]  # noqa: S606 - path was checked against the allowed folders
+    else:
+        tool = "open" if sys.platform == "darwin" else "xdg-open"
+        subprocess.Popen([tool, path], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 class AppLauncher:
-    def __init__(self, store, guard, opener=default_opener, exists=os.path.isfile) -> None:
+    def __init__(self, store, guard, opener=default_opener, exists=os.path.isfile,
+                 path_opener=default_path_opener) -> None:
         self.store = store
         self.guard = guard
         self._open = opener
         self._exists = exists
+        self._open_path = path_opener
 
     def known_apps(self) -> list[str]:
         return sorted(self.store.known_exes())
@@ -39,4 +52,12 @@ class AppLauncher:
         self.guard.check("app_launch", detail=f"{app} ({source})")
         path = self.resolve(app)
         self._open(path)
+        return path
+
+    def open_path(self, path: str, with_app: str | None = None, approved: bool = False) -> str:
+        """Open a file or folder. The caller must already have checked the path is inside an allowed
+        folder; this needs the user's approval and may use only an app Alfred has seen."""
+        self.guard.check("assistant_action", approved=approved, detail=f"open {path}")
+        exe = self.resolve(with_app) if with_app else None
+        self._open_path(exe, path)
         return path

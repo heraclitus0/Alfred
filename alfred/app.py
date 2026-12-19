@@ -36,6 +36,11 @@ from alfred.learning.reflection import Reflector
 from alfred.autonomy.ladder import TrustLadder
 from alfred.actions.apps.launcher import AppLauncher
 from alfred.proactive.engine import ProactiveEngine
+from alfred.proactive.gate import ReplayCache, SuggestionGate
+from alfred.assistant.actions import ActionQueue
+from alfred.assistant.agent import Assistant
+from alfred.assistant.files import FileIndex
+from alfred.assistant.tools import ToolBox
 
 
 def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime:
@@ -118,20 +123,32 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
 
     def notify(message: str) -> None:
         notifications.emit({"kind": "proactive", "message": message})
+        toast = runtime.registry.get("toast") if runtime.registry.has("toast") else None
+        if toast and toast("Alfred", message):
+            return
         print(f"\n[ALFRED] {message}\nalfred> ", end="", flush=True)
 
+    gate = SuggestionGate(ladder, settings, ReplayCache(store, settings).precision)
     proactive = ProactiveEngine(habits, ladder, launcher, notify, settings,
-                                mode_getter=lambda: runtime.state.mode, audit=audit)
+                                mode_getter=lambda: runtime.state.mode, audit=audit, gate=gate)
     reflector = Reflector(habits, llm_client, memory, settings, guard, ladder)
     for name, component in (("ladder", ladder), ("launcher", launcher),
-                            ("proactive", proactive), ("reflector", reflector)):
+                            ("proactive", proactive), ("gate", gate), ("reflector", reflector)):
         runtime.registry.register(name, component)
     if settings.observe:
         runtime.add_worker("proactive", settings.proactive_seconds, proactive.tick)
 
+    queue = ActionQueue()
+    files = FileIndex(settings.file_roots)
+    toolbox = ToolBox(store, files, launcher, queue, guard)
+    assistant = Assistant(toolbox, llm_client, settings, guard)
+    for name, component in (("actions", queue), ("files", files), ("toolbox", toolbox), ("assistant", assistant), ("settings", settings)):
+        runtime.registry.register(name, component)
+
     heartbeat = Heartbeat(
-        interval_seconds=30,
+        interval_seconds=settings.heartbeat_seconds,
         verbose=True,
+        think=settings.heartbeat_think,
         ollama_url=settings.ollama_url + "/api/generate",
         ollama_model=settings.model,
         memory=ClaustumMemory(str(settings.data_dir / "claustrum_memory.json")),

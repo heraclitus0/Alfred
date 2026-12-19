@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from alfred.cli.commands import handle_command
+from alfred.cli.commands import handle_command, mode_name
 
 log = logging.getLogger(__name__)
 
@@ -15,7 +15,7 @@ class AlfredShell:
         print("Alfred ready. Type 'help' for commands.")
         while True:
             try:
-                raw = input("alfred> ")
+                raw = input(f"alfred[{mode_name(self.runtime)}]> ")
             except (EOFError, KeyboardInterrupt):
                 print()
                 self._shutdown()

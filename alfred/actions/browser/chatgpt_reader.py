@@ -1,4 +1,3 @@
-from pathlib import Path
 from alfred.constants import DATA_DIR
 
 

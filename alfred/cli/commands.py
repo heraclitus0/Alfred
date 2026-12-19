@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Callable
 
 from alfred.exceptions import AlfredError
+from alfred.core.mode_memory import remember_mode
 from alfred.types import ConsultationType, Mode
 
 Handler = Callable[[object, str], str]
@@ -21,34 +22,70 @@ def command(name: str, help_text: str) -> Callable[[Handler], Handler]:
     return register
 
 
-@command("888", "set ACTIVE mode")
-def _active(runtime, arg: str) -> str:
-    runtime.modes.set_mode(Mode.ACTIVE)
-    return "Alfred set to ACTIVE"
+MODE_WORDS = {
+    "learn": (Mode.PASSIVE, "LEARN: watching and learning silently, no suggestions"),
+    "suggest": (Mode.MONITORING, "SUGGEST: suggestions only, never opens apps by itself"),
+    "auto": (Mode.ACTIVE, "AUTO: suggests, and opens apps you have approved for automatic opening"),
+}
+MODE_NAMES = {Mode.PASSIVE: "learn", Mode.MONITORING: "suggest", Mode.ACTIVE: "auto",
+              Mode.HALT: "halted", Mode.OFF: "off"}
 
 
-@command("777", "set MONITORING mode: suggest only, never open apps by itself")
-def _monitoring(runtime, arg: str) -> str:
-    runtime.modes.set_mode(Mode.MONITORING)
-    return "Alfred set to MONITORING (suggestions only)"
+def mode_name(runtime) -> str:
+    return MODE_NAMES.get(runtime.state.mode, str(runtime.state.mode))
 
 
-@command("999", "set PASSIVE mode")
-def _passive(runtime, arg: str) -> str:
-    runtime.modes.set_mode(Mode.PASSIVE)
-    return "Alfred set to PASSIVE"
+def _switch(runtime, word: str) -> str:
+    mode, text = MODE_WORDS[word]
+    runtime.modes.set_mode(mode)
+    remember_mode(runtime, mode)
+    return f"Mode is now {text}"
 
 
-@command("666", "HALT: kill switch, stops everything")
-def _halt(runtime, arg: str) -> str:
+@command("mode", "mode [learn|suggest|auto]: show or change what Alfred may do")
+def _mode(runtime, arg: str) -> str:
+    word = arg.lower()
+    if not word:
+        lines = [f"Current mode: {mode_name(runtime)}"]
+        lines += [f"  mode {w:<8} {text}" for w, (_, text) in MODE_WORDS.items()]
+        lines.append("  stop         HALT everything (kill switch)")
+        return "\n".join(lines)
+    if word not in MODE_WORDS:
+        raise AlfredError("Choose one of: learn, suggest, auto. ('stop' halts everything.)")
+    return _switch(runtime, word)
+
+
+@command("stop", "HALT: kill switch, stops everything")
+def _stop(runtime, arg: str) -> str:
     runtime.halt()
-    return "Alfred halted"
+    return "Alfred halted. Restart it to continue."
+
+
+# Old numeric codes still work.
+@command("888", "same as: mode auto")
+def _active(runtime, arg: str) -> str:
+    return _switch(runtime, "auto")
+
+
+@command("777", "same as: mode suggest")
+def _monitoring(runtime, arg: str) -> str:
+    return _switch(runtime, "suggest")
+
+
+@command("999", "same as: mode learn")
+def _passive(runtime, arg: str) -> str:
+    return _switch(runtime, "learn")
+
+
+@command("666", "same as: stop")
+def _halt(runtime, arg: str) -> str:
+    return _stop(runtime, arg)
 
 
 @command("status", "runtime status")
 def _status(runtime, arg: str) -> str:
     from alfred.cli.renderers import render_status
-    return render_status(runtime.status())
+    return f"{render_status(runtime.status())}\nmode in words: {mode_name(runtime)}"
 
 
 @command("open-chatgpt", "open ChatGPT in the browser [topic]")
@@ -200,6 +237,20 @@ def _open(runtime, arg: str) -> str:
     return f"Opened {arg}."
 
 
+@command("score", "replay your history and measure how good Alfred's suggestions would have been")
+def _score(runtime, arg: str) -> str:
+    import time
+    from alfred.learning.replay import replay
+    settings = runtime.registry.get("settings")
+    segments = runtime.registry.get("activity_store").since(time.time() - settings.retention_days * 86400)
+    return replay(segments, settings).describe()
+
+
+@command("why", "what Alfred held back instead of suggesting, and why")
+def _why(runtime, arg: str) -> str:
+    return runtime.registry.get("gate").describe_held()
+
+
 @command("reflect", "ask the model to reflect on your habits (no window titles are sent)")
 def _reflect(runtime, arg: str) -> str:
     return runtime.registry.get("reflector").reflect()
@@ -212,6 +263,86 @@ def _forget(runtime, arg: str) -> str:
     runtime.registry.get("sampler").close()
     removed = runtime.registry.get("activity_store").delete_all()
     return f"Deleted {removed} recorded segments."
+
+
+@command("ask", "ask <question>: ask about your own work in plain words (local model; read-only)")
+def _ask(runtime, arg: str) -> str:
+    if not arg:
+        return "Ask something, for example: ask how much time did I spend in Excel this week?"
+    return runtime.registry.get("assistant").ask(arg)
+
+
+@command("review", "review [today|yesterday|week]: how your time was spent")
+def _review(runtime, arg: str) -> str:
+    import time
+    from alfred.assistant import briefings
+    store = runtime.registry.get("activity_store")
+    if arg in ("week", "7d"):
+        return briefings.weekly_review(store, time.time())
+    return briefings.daily_review(store, time.time(), arg or "today")
+
+
+@command("brief", "morning brief: yesterday, where you left off, what you usually open")
+def _brief(runtime, arg: str) -> str:
+    import time
+    from alfred.assistant import briefings
+    return briefings.morning_brief(runtime.registry.get("activity_store"), runtime.registry.get("habits"), time.time())
+
+
+@command("resume", "reopen the projects and documents from your last work session (asks first)")
+def _resume(runtime, arg: str) -> str:
+    import time
+    from alfred.assistant import briefings
+    reg = runtime.registry
+    plan = briefings.resume_plan(reg.get("activity_store"), reg.get("files"), reg.get("launcher"),
+                                 reg.get("settings"), time.time())
+    toolbox = reg.get("toolbox")
+    lines = [f"Last session: {plan.label}"] if plan.label else []
+    for item in plan.items:
+        pid = toolbox.queue_open(item.path, item.app)
+        lines.append(f"  [{pid}] {item.description}" + (f" (in {item.app})" if item.app else ""))
+    lines += [f"  - {note}" for note in plan.notes]
+    if plan.items:
+        lines.append("Nothing is open yet. 'go <n>' to open one, 'go all' for all, 'skip <n>' to drop one.")
+    return "\n".join(lines) or "Nothing to resume yet."
+
+
+@command("actions", "list actions waiting for your OK")
+def _actions(runtime, arg: str) -> str:
+    return runtime.registry.get("actions").describe()
+
+
+@command("go", "go <n|all>: approve and run a waiting action")
+def _go(runtime, arg: str) -> str:
+    queue = runtime.registry.get("actions")
+    if arg == "all":
+        waiting = [p.id for p in queue.pending()]
+        if not waiting:
+            return "No actions are waiting."
+        return "\n".join(_run_one(queue, pid) for pid in waiting)
+    return _run_one(queue, _action_number(arg))
+
+
+def _action_number(arg: str) -> int:
+    try:
+        return int(arg)
+    except ValueError:
+        raise AlfredError("Give the action number, for example: go 1") from None
+
+
+def _run_one(queue, pid: int) -> str:
+    try:
+        return queue.go(pid)
+    except AlfredError as exc:
+        return f"[{pid}] not done: {exc}"
+
+
+@command("skip", "skip <n|all>: drop a waiting action")
+def _skip(runtime, arg: str) -> str:
+    queue = runtime.registry.get("actions")
+    if arg == "all":
+        return "\n".join(queue.skip(p.id) for p in queue.pending()) or "No actions are waiting."
+    return queue.skip(_action_number(arg))
 
 
 @command("tick", "run background loops once")
