@@ -21,6 +21,9 @@ TOOL_DOCS = {
     "timeline": '{"period": "..."} - work sessions with start, end and apps.',
     "recent_work": '{"limit": 5} - the most recent projects/documents/pages you worked on.',
     "find_files": '{"query": "words in the file or folder name"} - search your chosen folders by name only.',
+    "list_apps": "{} - the apps Alfred has seen you use (the only ones it can open).",
+    "propose_app": '{"app": "<name from list_apps>"} - ask the user to approve opening an app. Nothing opens '
+                   "until they say go.",
     "propose_open": '{"path": "<path from find_files>", "app": "<optional app name>"} - ask the user to '
                     "approve opening a file or folder. Nothing opens until they say go.",
 }
@@ -116,6 +119,24 @@ class ToolBox:
         if not hits:
             return f"No files or folders matching '{query}'."
         return "\n".join(f"{h.kind}: {h.path}" for h in hits)
+
+    def tool_list_apps(self, args: dict) -> str:
+        apps = self.launcher.known_apps()
+        return ", ".join(apps[:60]) if apps else "No apps seen yet."
+
+    def tool_propose_app(self, args: dict) -> str:
+        app = self._str(args, "app", max_len=60).lower()
+        if not app:
+            raise AlfredError("'app' is required.")
+        self.launcher.resolve(app)           # raises unless Alfred has seen it in use
+
+        def run() -> str:
+            self.launcher.launch(app, "assistant")
+            return f"Opened {app}."
+
+        pid = self.queue.propose(f"open the app {app}", run)
+        self.created_proposals.append(pid)
+        return f"Queued as action {pid}. It only happens if the user says 'go {pid}'."
 
     def queue_open(self, path: str, app: str | None = None) -> int:
         """Queue 'open this path' for the user's approval. Nothing opens until they say go."""

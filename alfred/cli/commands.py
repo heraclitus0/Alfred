@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from alfred.exceptions import AlfredError
+from alfred.exceptions import AlfredError, LLMError
 from alfred.core.mode_memory import remember_mode
 from alfred.types import ConsultationType, Mode
 
@@ -272,6 +272,12 @@ def _ask(runtime, arg: str) -> str:
     return runtime.registry.get("assistant").ask(arg)
 
 
+@command("reset", "forget the current conversation (activity data is untouched)")
+def _reset(runtime, arg: str) -> str:
+    runtime.registry.get("assistant").reset()
+    return "Conversation cleared."
+
+
 @command("review", "review [today|yesterday|week]: how your time was spent")
 def _review(runtime, arg: str) -> str:
     import time
@@ -363,14 +369,47 @@ def _help(runtime, arg: str) -> str:
     return "\n".join(f"  {name:<14} {text}" for name, (_, text) in sorted(COMMANDS.items()))
 
 
+# Commands that take no argument: "today was long" or "status of my week please" is a sentence, not a command.
+# stop/exit/666 are deliberately NOT here: extra words never stop them from working.
+TAKES_NO_ARGUMENT = {"status", "today", "brief", "habits", "suggest", "pending", "trust", "why", "score",
+                     "actions", "resume", "reset", "help", "reflect", "tick"}
+
+
+def _is_sentence_not_command(name: str, arg: str) -> bool:
+    if not arg:
+        return False
+    if name in TAKES_NO_ARGUMENT:
+        return True
+    return name == "open" and " " in arg          # app names are one word: "open chrome for me" is talk
+
+
+def _looks_like_talk(raw: str) -> bool:
+    return len(raw.split()) >= 2 or raw.endswith("?")
+
+
+def _chat_or_hint(runtime, raw: str, name: str) -> str:
+    """Anything that is not a command is a conversation with Alfred; a lone mistyped word is a typo."""
+    if not _looks_like_talk(raw):
+        import difflib
+        close = difflib.get_close_matches(name, COMMANDS, n=1)
+        return f"Unknown command '{name}'." + (f" Did you mean '{close[0]}'?" if close else " Type 'help'.")
+    try:
+        return runtime.registry.get("assistant").ask(raw)
+    except LLMError as exc:
+        return (f"I could not reach my language model ({exc}). Is Ollama running? "
+                "Commands such as 'review', 'brief' and 'mode' still work.")
+    except AlfredError as exc:
+        return f"Cannot do that: {exc}"
+
+
 def handle_command(runtime, raw: str) -> str:
     raw = raw.strip()
     if not raw:
         return ""
     name, _, arg = raw.partition(" ")
     entry = COMMANDS.get(name)
-    if entry is None:
-        return "Unknown command. Type 'help'."
+    if entry is None or _is_sentence_not_command(name, arg.strip()):
+        return _chat_or_hint(runtime, raw, name)
     try:
         return entry[0](runtime, arg.strip())
     except AlfredError as exc:
