@@ -69,6 +69,10 @@ def test_go_without_number_runs_the_only_waiting_action(tmp_path, monkeypatch):
             @staticmethod
             def get(name):
                 return Q()
+
+            @staticmethod
+            def has(name):
+                return False
     assert commands._go(R, "") == "done" and ran == [4]
 
 

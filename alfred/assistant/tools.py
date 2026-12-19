@@ -16,6 +16,7 @@ MAX_RESULT_CHARS = 2000
 # name -> (description shown to the model)
 TOOL_DOCS = {
     "current_time": "{} - the current date, time and weekday.",
+    "search_memory": '{"query": "..."} - find things the user told you, what you did for them, or past activity (last 10 days).',
     "time_by_app": '{"period": "today|yesterday|last_7_days|this_week|last_week"} - time spent per app.',
     "time_by_project": '{"period": "..."} - time spent per project, document or web page.',
     "timeline": '{"period": "..."} - work sessions with start, end and apps.',
@@ -31,7 +32,8 @@ TOOL_DOCS = {
 
 class ToolBox:
     def __init__(self, store, files, launcher, queue, guard, clock: Callable[[], float] = time.time,
-                 lookback_days: int = 31) -> None:
+                 lookback_days: int = 31, retriever=None) -> None:
+        self.retriever = retriever
         self.store, self.files, self.launcher = store, files, launcher
         self.queue, self.guard, self.clock = queue, guard, clock
         self.lookback_days = lookback_days
@@ -65,6 +67,17 @@ class ToolBox:
     # ---- tools ------------------------------------------------------------
     def tool_current_time(self, args: dict) -> str:
         return datetime.datetime.fromtimestamp(self.clock()).strftime("%A %d %B %Y, %H:%M")
+
+    def tool_search_memory(self, args: dict) -> str:
+        query = self._str(args, "query", max_len=120)
+        if not query:
+            raise AlfredError("'query' is required.")
+        if self.retriever is None:
+            return "Memory is not available."
+        hits = self.retriever.search(query, k=6)
+        if not hits:
+            return f"Nothing in memory matches '{query}'."
+        return "\n".join(h.line() for h in hits)
 
     def tool_time_by_app(self, args: dict) -> str:
         start, end, label = parse_period(self._str(args, "period", "today"), self.clock())

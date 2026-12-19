@@ -15,7 +15,7 @@ from alfred.actions.web.sites import ALIASES, MOODS, SEARCH_URLS, SITES
 @dataclass(frozen=True)
 class Intent:
     kind: str          # open_site | play | play_mood | recent_music | ask_ai | about_self | search | need_query
-    #       | open_any | list_apps | shortcut_add | shortcut_remove
+    #       | open_any | list_apps | shortcut_add | shortcut_remove | remember | recall
     arg: str = ""
     extra: str = ""    # prompt text, or "newest"
 
@@ -131,6 +131,17 @@ def parse_intent(raw: str) -> Intent | None:
     m = re.match(r"^(?:search for|look up)\s+(.+)$", text, re.I)
     if m:
         return Intent("search", "google", m.group(1).strip())
+
+    # ---- recall from real records: "what did I do today", "what have I been doing yesterday" ----
+    m = re.match(r"^what (?:did|have|was|were) i\b.*?\b(today|yesterday|this week|last week|past week|last 7 days|the last week)\b", low)
+    if m or re.match(r"^what have i (?:done|been (?:doing|up to)|worked on)\??$", low):
+        when = m.group(1) if m else "today"
+        return Intent("recall", "today" if when == "today" else "yesterday" if when == "yesterday" else "week")
+
+    # ---- notes to keep for later ----
+    m = re.match(r"^(?:remember|note(?: down)?|keep in mind|don'?t forget|make a note)\s*(?:that|:)?\s+(?!.*https?://)(.{3,})$", text, re.I)
+    if m:
+        return Intent("remember", m.group(1).strip())
 
     # ---- shortcuts and what Alfred can open ----
     m = re.match(r"^(?:remember|save|add|bookmark|create)\s+(?:a\s+)?(?:shortcut\s+)?(?:for\s+)?(.+?)\s+(?:as|=|->|is|at)\s+(https?://\S+)$", text, re.I)

@@ -234,6 +234,35 @@ def _open(runtime, arg: str) -> str:
     return opener.listing() if not arg else opener.open(arg)
 
 
+@command("memory", "memory [search <q> | forget <text> | clear]: what Alfred remembers (kept 10 days, then deleted)")
+def _memory(runtime, arg: str) -> str:
+    context, retriever = runtime.registry.get("context"), runtime.registry.get("retriever")
+    sub, _, rest = arg.strip().partition(" ")
+    rest = rest.strip()
+    if sub == "search" and rest:
+        hits = retriever.search(rest, k=8)
+        return "\n".join(h.line() for h in hits) or f"Nothing in memory matches '{rest}'."
+    if sub == "forget" and rest:
+        return f"Forgot {context.forget(rest)} item(s) containing '{rest}'."
+    if sub == "clear":
+        return f"Cleared {context.clear()} remembered item(s). Your activity log is separate (see 'today')."
+    if arg.strip():
+        return "Use: memory | memory search <words> | memory forget <text> | memory clear"
+    import datetime
+    items = context.since()
+    counts = {k: sum(1 for i in items if i.kind == k) for k in ("note", "user", "action", "assistant")}
+    settings = runtime.registry.get("settings")
+    lines = [f"Memory: {len(items)} items kept for {context.retention_days} days, then deleted automatically "
+             f"({counts['note']} notes, {counts['user']} of your messages, {counts['action']} actions, "
+             f"{counts['assistant']} checked answers).",
+             f"Separate from this, the activity log used to learn your routines keeps {settings.retention_days} days."]
+    shown = [i for i in items if i.kind in ("note", "action")][-6:]
+    if shown:
+        lines.append("Latest:")
+        lines += [f"  [{datetime.datetime.fromtimestamp(i.ts):%a %H:%M}] {i.text}" for i in shown]
+    return "\n".join(lines)
+
+
 @command("score", "replay your history and measure how good Alfred's suggestions would have been")
 def _score(runtime, arg: str) -> str:
     import time
@@ -315,17 +344,22 @@ def _actions(runtime, arg: str) -> str:
     return runtime.registry.get("actions").describe()
 
 
-@command("go", "go <n|all>: approve and run a waiting action")
+@command("go", "go [n|all]: approve and run a waiting action (a bare 'go' works when only one is waiting)")
 def _go(runtime, arg: str) -> str:
     queue = runtime.registry.get("actions")
     waiting = [p.id for p in queue.pending()]
     if arg == "all" or (not arg and len(waiting) == 1):
         if not waiting:
             return "No actions are waiting."
-        return "\n".join(_run_one(queue, pid) for pid in waiting)
-    if not arg and not waiting:
+        results = [_run_one(queue, pid) for pid in waiting]
+    elif not arg and not waiting:
         return "Nothing is waiting for approval, so there is nothing to approve. Just tell me what to do."
-    return _run_one(queue, _action_number(arg))
+    else:
+        results = [_run_one(queue, _action_number(arg))]
+    for result in results:
+        if "not done" not in result:
+            _log_action(runtime, result)
+    return "\n".join(results)
 
 
 def _action_number(arg: str) -> int:
@@ -398,6 +432,12 @@ def _run_intent(runtime, intent) -> str:
         return "What should I look for on YouTube? (tell me, or say 'cancel')"
     if intent.kind in ("open_site", "open_any"):
         return runtime.registry.get("opener").open(intent.arg, intent.extra)
+    if intent.kind == "recall":
+        return runtime.registry.get("retriever").recall(intent.arg)
+    if intent.kind == "remember":
+        context = runtime.registry.get("context")
+        context.add("note", intent.arg, source="user")
+        return f"Noted. I will keep that for {context.retention_days} days."
     if intent.kind == "list_apps":
         return runtime.registry.get("opener").listing()
     if intent.kind == "shortcut_add":
@@ -416,6 +456,12 @@ def _run_intent(runtime, intent) -> str:
     if intent.kind == "search":
         return web.search(intent.arg, intent.extra).message
     return web.ask_ai(intent.arg, intent.extra).message
+
+
+def _log_action(runtime, message: str) -> None:
+    """Keep a line about what Alfred just did, so later questions are answered from fact."""
+    if runtime.registry.has("context"):
+        runtime.registry.get("context").add("action", message.split("\n")[0], source="alfred")
 
 
 _AGAIN = {"again", "repeat", "repeat that", "do that again", "one more time", "once more", "do it again"}
@@ -446,6 +492,9 @@ def _try_intents(runtime, raw: str):
         messages = [_run_intent(runtime, i) for i in intents]
         if not any(i.kind == "need_query" for i in intents):
             follow.remember(intents)
+        for intent, message in zip(intents, messages):
+            if intent.kind not in ("need_query", "recall", "about_self", "list_apps", "remember"):
+                _log_action(runtime, message)
         return "\n".join(messages)
     except AlfredError as exc:
         return f"Cannot do that: {exc}"

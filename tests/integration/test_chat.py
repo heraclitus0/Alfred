@@ -60,10 +60,10 @@ def test_question_mark_makes_a_single_word_a_question(runtime):
 
 
 def test_follow_up_sees_the_earlier_exchange_and_reset_forgets(runtime):
-    llm = talk(runtime, '{"answer": "You used code for 2h."}', '{"answer": "Yesterday it was 1h."}', '{"answer": "ok"}')
+    llm = talk(runtime, '{"answer": "You used code a lot."}', '{"answer": "Yesterday was lighter."}', '{"answer": "ok"}')
     handle_command(runtime, "how long was I in code today")
     handle_command(runtime, "and yesterday then")
-    assert "how long was I in code today" in llm.prompts[1] and "You used code for 2h." in llm.prompts[1]
+    assert "how long was I in code today" in llm.prompts[1] and "You used code a lot." in llm.prompts[1]
     handle_command(runtime, "reset")
     handle_command(runtime, "something new here")
     assert "how long was I in code today" not in llm.prompts[2]
@@ -71,7 +71,7 @@ def test_follow_up_sees_the_earlier_exchange_and_reset_forgets(runtime):
 
 def test_model_down_gives_a_friendly_message_and_commands_still_work(runtime):
     talk(runtime, LLMError("connection refused"))
-    out = handle_command(runtime, "what did I do today")
+    out = handle_command(runtime, "tell me something about cats")
     assert "Is Ollama running" in out and "connection refused" in out
     assert "Current mode" in handle_command(runtime, "mode")
 

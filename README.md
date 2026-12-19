@@ -142,6 +142,47 @@ Words from windows or files can never trigger these: only what you type. `stop` 
 Questions about Alfred itself ("what modes are there?", "what have you learnt?") are answered from real
 data, not by the model.
 
+## Memory: Alfred answers from records, not guesses
+
+Alfred keeps a local memory (SQLite, on this laptop only):
+
+| What | Kept |
+|---|---|
+| things you told it (`remember that the demo is on friday`), your messages, what Alfred did | **10 days**, then deleted automatically |
+| answers Alfred gave that passed the fact check | 10 days (used only to continue a conversation after a restart) |
+| the activity log used to learn your routines | `ALFRED_RETENTION_DAYS` (90), separate, because routines need weeks |
+
+Change the window with `ALFRED_CONTEXT_RETENTION_DAYS`. Commands: `memory`, `memory search <words>`,
+`memory forget <text>`, `memory clear`, `remember <note>`.
+
+How it stops the model making things up:
+
+1. **Retrieval (RAG).** Before every answer Alfred ranks your own records (BM25 word matching with a
+   preference for recent items, no downloads or embeddings) and shows the model only those: today and
+   yesterday's activity digest, recent actions and notes, and whatever matches your question.
+2. **Fact check.** Durations and quoted or "called X" names in the answer must appear in the records, tool
+   results, or your own words. If not, the model is told what was invented and asked again. If it repeats it,
+   Alfred says it will not guess and shows what it really has. Unchecked answers are never stored.
+3. **Recall without the model.** `what did I do today / yesterday / this week` is answered straight from the
+   activity log, so it works with Ollama off and cannot be invented.
+
+## MCP: let Claude use Alfred's memory
+
+`alfred-mcp` (or `python -m alfred.mcp_server`) is an MCP server over stdio with four tools:
+`search_memory`, `recent_context`, `activity_summary`, `remember`. It cannot open apps, files or sites.
+
+```
+pip install -e .            # once, in the Alfred folder
+claude mcp add alfred -- alfred-mcp                  # Claude Code
+```
+Claude Desktop (`claude_desktop_config.json`):
+```json
+{ "mcpServers": { "alfred": { "command": "alfred-mcp" } } }
+```
+**Privacy:** a connected Claude is a cloud model, so your activity log (apps, projects, documents) is hidden
+unless you also set `ALFRED_MCP_SHARE_ACTIVITY=1` in the server's `env`. Notes, your messages and Alfred's
+action log are shared by default because you asked Alfred to keep them.
+
 ## Commands
 
 Type `help` in the shell. Main ones:
