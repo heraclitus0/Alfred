@@ -7,7 +7,8 @@ OBSERVE_NOTICE = (
     "Observation is ON. Alfred records, on this machine only: the app in focus, its window title "
     "(emails and long numbers redacted), idle time, Wi-Fi name and power state.\n"
     "It never records keystrokes or screen contents. 'observe pause' pauses it, "
-    "'forget yes' deletes everything it has learned."
+    "'forget yes' deletes everything it has learned.\n"
+    "Alfred starts PASSIVE (learns silently). 777 = suggestions only, 888 = suggest and open trusted apps, 999 = silent again."
 )
 
 

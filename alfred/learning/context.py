@@ -21,7 +21,8 @@ def is_weekend(ts: float) -> bool:
 
 
 def place_of(ssid: str | None, home_ssid: str | None) -> str:
-    """'home' on the home network, 'elsewhere' on any other, 'unknown' with no Wi-Fi."""
-    if not ssid:
+    """'home' on the home network, 'elsewhere' on any other, 'unknown' if there is no Wi-Fi
+    or the home network has not been learned yet."""
+    if not ssid or not home_ssid:
         return "unknown"
-    return "home" if home_ssid and ssid == home_ssid else "elsewhere"
+    return "home" if ssid == home_ssid else "elsewhere"

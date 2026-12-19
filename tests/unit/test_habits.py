@@ -63,6 +63,7 @@ def test_buckets_and_place():
     assert time_bucket(at(1, 23)) == "night" and time_bucket(at(1, 13)) == "afternoon"
     assert place_of("home", "home") == "home"
     assert place_of("cafe", "home") == "elsewhere" and place_of(None, "home") == "unknown"
+    assert place_of("cafe", None) == "unknown"          # home not learned yet
 
 
 def test_arrival_needs_a_gap_and_ignores_flicker():
@@ -83,8 +84,11 @@ def test_home_network_is_learned_from_evenings():
     assert model(ten_evenings(), home_ssid="override").home_ssid == "override"
 
 
-def test_learn_home_needs_enough_evidence():
+def test_learn_home_needs_evenings_on_several_days():
     assert learn_home_ssid(evening(1, ["chrome"], spend=60)) is None
+    two_days = evening(1, ["chrome"]) + evening(2, ["chrome"])
+    assert learn_home_ssid(two_days) is None
+    assert learn_home_ssid(two_days + evening(3, ["chrome"])) == "home-wifi"
 
 
 def test_routine_learned_in_order():

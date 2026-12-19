@@ -27,6 +27,12 @@ def _active(runtime, arg: str) -> str:
     return "Alfred set to ACTIVE"
 
 
+@command("777", "set MONITORING mode: suggest only, never open apps by itself")
+def _monitoring(runtime, arg: str) -> str:
+    runtime.modes.set_mode(Mode.MONITORING)
+    return "Alfred set to MONITORING (suggestions only)"
+
+
 @command("999", "set PASSIVE mode")
 def _passive(runtime, arg: str) -> str:
     runtime.modes.set_mode(Mode.PASSIVE)
@@ -142,6 +148,61 @@ def _suggest(runtime, arg: str) -> str:
             lines.append(f"After {current.app} you often open: "
                          + ", ".join(f"{a} ({round(s * 100)}%)" for a, s in after))
     return "\n".join(lines)
+
+
+def _number(arg: str) -> int:
+    try:
+        return int(arg)
+    except ValueError:
+        raise AlfredError("Give the suggestion number, e.g. 'accept 1'.") from None
+
+
+@command("pending", "list open suggestions")
+def _pending(runtime, arg: str) -> str:
+    return runtime.registry.get("proactive").describe_pending()
+
+
+@command("accept", "accept <n>: open the suggested app")
+def _accept(runtime, arg: str) -> str:
+    return runtime.registry.get("proactive").accept(_number(arg))
+
+
+@command("dismiss", "dismiss <n>: decline a suggestion (also withdraws auto-open)")
+def _dismiss(runtime, arg: str) -> str:
+    return runtime.registry.get("proactive").dismiss(_number(arg))
+
+
+@command("auto", "auto <n>: let Alfred open it by itself (after repeated accepts)")
+def _auto(runtime, arg: str) -> str:
+    return runtime.registry.get("proactive").grant(_number(arg))
+
+
+@command("revoke", "revoke <n>: turn automatic opening off again")
+def _revoke(runtime, arg: str) -> str:
+    return runtime.registry.get("proactive").revoke(_number(arg))
+
+
+@command("trust", "show what Alfred may do by itself")
+def _trust(runtime, arg: str) -> str:
+    entries = runtime.registry.get("ladder").entries()
+    if not entries:
+        return "No feedback yet. Alfred only suggests."
+    return "\n".join(f"  {e.key:<32} {e.level:<8} accepted {e.accepts}, in a row {e.streak}, dismissed {e.dismissals}"
+                     for e in entries)
+
+
+@command("open", "open <app>: open an app Alfred has seen you use")
+def _open(runtime, arg: str) -> str:
+    launcher = runtime.registry.get("launcher")
+    if not arg:
+        return "Apps Alfred can open: " + (", ".join(launcher.known_apps()) or "none seen yet")
+    launcher.launch(arg, "user")
+    return f"Opened {arg}."
+
+
+@command("reflect", "ask the model to reflect on your habits (no window titles are sent)")
+def _reflect(runtime, arg: str) -> str:
+    return runtime.registry.get("reflector").reflect()
 
 
 @command("forget", "forget yes: delete all recorded activity and learned habits")

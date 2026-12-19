@@ -75,16 +75,17 @@ def detect_arrivals(segments: list[Segment], gap: float, window: float) -> list[
     return arrivals
 
 
-def learn_home_ssid(segments: list[Segment], min_seconds: float = 3600.0) -> str | None:
-    """The network you spend the most evening/night time on is probably home."""
+def learn_home_ssid(segments: list[Segment], min_days: int = 3) -> str | None:
+    """The network you use most in the evenings/nights, on at least `min_days` different days."""
+    import datetime
     seconds: dict[str, float] = defaultdict(float)
+    days: dict[str, set] = defaultdict(set)
     for seg in segments:
         if seg.ssid and time_bucket(seg.start) in ("evening", "night"):
             seconds[seg.ssid] += seg.duration
-    if not seconds:
-        return None
-    ssid, total = max(seconds.items(), key=lambda kv: kv[1])
-    return ssid if total >= min_seconds else None
+            days[seg.ssid].add(datetime.date.fromtimestamp(seg.start))
+    eligible = {ssid: sec for ssid, sec in seconds.items() if len(days[ssid]) >= min_days}
+    return max(eligible, key=eligible.get) if eligible else None
 
 
 def _weight(ts: float, now: float, half_life_days: float) -> float:

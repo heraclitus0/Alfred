@@ -1,4 +1,6 @@
 from __future__ import annotations
+import time
+
 from dotenv import load_dotenv
 from alfred.core.runtime import AlfredRuntime
 from alfred.storage.db import Database
@@ -30,6 +32,10 @@ from alfred.observer.privacy import Privacy
 from alfred.observer.sampler import ActivitySampler
 from alfred.observer.store import ActivityStore
 from alfred.learning.habits import HabitModel
+from alfred.learning.reflection import Reflector
+from alfred.autonomy.ladder import TrustLadder
+from alfred.actions.apps.launcher import AppLauncher
+from alfred.proactive.engine import ProactiveEngine
 
 
 def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime:
@@ -43,7 +49,8 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
     llm_client = make_llm_client(settings)
     browser = BrowserOperator(settings.data_dir)
     sandbox = SandboxManager(settings.data_dir)
-    diagnostics = DiagnosticsEngine(memory)
+    ladder = TrustLadder(db, settings.auto_after_accepts, settings.max_autonomy)
+    diagnostics = DiagnosticsEngine(memory, ladder)
     weakness = WeaknessDetector(diagnostics)
     proposal_builder = ProposalBuilder(prompt_engineer, llm_client)
     rewrite_sandbox = SelfRewriteSandbox(sandbox)
@@ -104,6 +111,23 @@ def build_runtime(settings: Settings | None = None, probe=None) -> AlfredRuntime
     if settings.observe:
         runtime.add_worker("observer", settings.sample_seconds, sampler.poll)
     runtime.add_worker("habits", 600, habits.refresh)
+    runtime.add_worker("retention", 86400,
+                       lambda: store.purge_before(time.time() - settings.retention_days * 86400))
+
+    launcher = AppLauncher(store, guard)
+
+    def notify(message: str) -> None:
+        notifications.emit({"kind": "proactive", "message": message})
+        print(f"\n[ALFRED] {message}\nalfred> ", end="", flush=True)
+
+    proactive = ProactiveEngine(habits, ladder, launcher, notify, settings,
+                                mode_getter=lambda: runtime.state.mode, audit=audit)
+    reflector = Reflector(habits, llm_client, memory, settings, guard, ladder)
+    for name, component in (("ladder", ladder), ("launcher", launcher),
+                            ("proactive", proactive), ("reflector", reflector)):
+        runtime.registry.register(name, component)
+    if settings.observe:
+        runtime.add_worker("proactive", settings.proactive_seconds, proactive.tick)
 
     heartbeat = Heartbeat(
         interval_seconds=30,

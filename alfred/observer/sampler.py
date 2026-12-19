@@ -4,7 +4,7 @@ import logging
 import time
 from typing import Callable
 
-from alfred.observer.models import Segment, Snapshot
+from alfred.observer.models import Segment
 from alfred.observer.privacy import Privacy
 from alfred.observer.store import ActivityStore
 
