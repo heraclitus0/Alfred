@@ -6,7 +6,10 @@ from alfred.memory.base import MemoryFacade
 from alfred.consultation.manager import ConsultationManager
 from alfred.research_threads.manager import ResearchThreadManager
 from alfred.prompts.prompt_engineer import PromptEngineer
-from alfred.llm.ollama_client import OllamaConsultClient
+from alfred.llm.factory import make_llm_client
+from alfred.settings import Settings
+from alfred.safety.guard import ActionGuard
+from alfred.core.claustrum_memory import ClaustumMemory
 from alfred.actions.browser.operator import BrowserOperator
 from alfred.actions.projects.sandbox_manager import SandboxManager
 from alfred.self_improvement.diagnostics import DiagnosticsEngine
@@ -24,16 +27,17 @@ from alfred.user_model.primary_core import PrimaryCore
 from alfred.core.heartbeat import Heartbeat
 
 
-def build_runtime() -> AlfredRuntime:
+def build_runtime(settings: Settings | None = None) -> AlfredRuntime:
     load_dotenv()
-    db = Database()
+    settings = settings or Settings.from_env()
+    db = Database(settings.db_path)
     db.init()
     memory = MemoryFacade(db)
     thread_manager = ResearchThreadManager(memory)
     prompt_engineer = PromptEngineer()
-    llm_client = OllamaConsultClient()
-    browser = BrowserOperator()
-    sandbox = SandboxManager()
+    llm_client = make_llm_client(settings)
+    browser = BrowserOperator(settings.data_dir)
+    sandbox = SandboxManager(settings.data_dir)
     diagnostics = DiagnosticsEngine(memory)
     weakness = WeaknessDetector(diagnostics)
     proposal_builder = ProposalBuilder(prompt_engineer, llm_client)
@@ -42,6 +46,7 @@ def build_runtime() -> AlfredRuntime:
     approvals = ApprovalEngine()
     audit = AuditLogger(memory)
     kill_switch = KillSwitch(memory)
+    guard = ActionGuard(kill_switch, audit)
     missions = MissionManager(memory)
     notifications = NotificationManager(memory)
     watchers = WatcherManager(memory, notifications)
@@ -72,10 +77,19 @@ def build_runtime() -> AlfredRuntime:
         audit=audit,
         kill_switch=kill_switch,
         primary_core=primary,
+        guard=guard,
+        settings=settings,
+        llm_client=llm_client,
     )
     
 
-    heartbeat = Heartbeat(interval_seconds=30, verbose=True)
+    heartbeat = Heartbeat(
+        interval_seconds=30,
+        verbose=True,
+        ollama_url=settings.ollama_url + "/api/generate",
+        ollama_model=settings.model,
+        memory=ClaustumMemory(str(settings.data_dir / "claustrum_memory.json")),
+    )
     runtime.registry.register("heartbeat", heartbeat)
-    
+
     return runtime

@@ -1,5 +1,6 @@
 from __future__ import annotations
-from pathlib import Path
+
+from alfred.llm.base import is_substantive
 
 
 class SelfRewriteSandbox:
@@ -8,14 +9,14 @@ class SelfRewriteSandbox:
 
     def run(self, proposal: dict) -> dict:
         target = proposal["target"]
+        response = proposal["response"]
         path = self.sandbox_manager.create_trial(target)
         candidate = path / "candidate_patch.txt"
-        candidate.write_text(proposal["response"], encoding="utf-8")
-        validated = len(proposal["response"].strip()) > 20
+        candidate.write_text(response, encoding="utf-8")
         return {
             "target": target,
             "sandbox_path": str(path),
             "candidate_path": str(candidate),
-            "validated": validated,
+            "validated": is_substantive(response),   # a real answer, not an error marker
             "proposal": proposal,
         }

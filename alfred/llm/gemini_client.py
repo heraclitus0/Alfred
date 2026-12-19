@@ -1,38 +1,57 @@
 from __future__ import annotations
+
+import json
 import os
 import time
+import urllib.error
 import urllib.request
-import json
+from typing import Callable
+
+from alfred.exceptions import LLMError
 from alfred.llm.base import BaseConsultClient
 
+
 class GeminiConsultClient(BaseConsultClient):
-    def __init__(self) -> None:
-        self.api_key = os.getenv("GEMINI_API_KEY")
-        self.model = "gemini-2.0-flash-lite"
+    def __init__(
+        self,
+        model: str,
+        api_key: str | None = None,
+        timeout: float = 60.0,
+        opener: Callable = urllib.request.urlopen,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.api_key = api_key or os.getenv("GEMINI_API_KEY")
+        self.model = model
+        self.timeout = timeout
+        self._open = opener
+        self._sleep = sleep
 
     def ask(self, prompt: str, thread_id: str | None = None, consultation_type: str | None = None) -> str:
         if not self.api_key:
-            return self._stub(prompt, consultation_type)
+            raise LLMError("GEMINI_API_KEY is not set.")
+        url = (
+            "https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{self.model}:generateContent"
+        )
+        body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode()
+        headers = {"Content-Type": "application/json", "x-goog-api-key": self.api_key}
+        last_error: Exception | None = None
         for attempt in range(3):
             try:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
-                body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode()
-                req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
-                with urllib.request.urlopen(req) as r:
-                    data = json.loads(r.read())
-                return data["candidates"][0]["content"]["parts"][0]["text"]
-            except Exception as e:
-                if "429" in str(e) and attempt < 2:
-                    wait = 30 * (attempt + 1)
-                    print(f"[Alfred] Rate limited, waiting {wait}s...")
-                    time.sleep(wait)
-                else:
-                    return f"[Gemini error: {e}]"
-
-    def _stub(self, prompt: str, consultation_type: str | None) -> str:
-        header = f"[stubbed {consultation_type or 'consultation'} response]"
-        return (
-            f"{header}\n"
-            "No GEMINI_API_KEY set.\n"
-            f"Prompt excerpt: {prompt[:500]}"
-        )
+                request = urllib.request.Request(url, data=body, headers=headers)
+                with self._open(request, timeout=self.timeout) as response:
+                    data = json.loads(response.read())
+                text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if not text:
+                    raise LLMError("Gemini returned an empty response.")
+                return text
+            except urllib.error.HTTPError as exc:
+                last_error = exc
+                if exc.code == 429 and attempt < 2:
+                    self._sleep(30 * (attempt + 1))   # rate limited: back off and retry
+                    continue
+                break
+            except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError) as exc:
+                last_error = exc
+                break
+        raise LLMError(f"Gemini request failed: {last_error}")

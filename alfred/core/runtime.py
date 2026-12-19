@@ -1,6 +1,7 @@
 from __future__ import annotations
 import time
 from typing import Any
+from alfred.exceptions import AlfredError
 from alfred.types import Event, Mode, RuntimeStatus, ConsultationType
 from alfred.core.state_manager import StateManager
 from alfred.core.mode_manager import ModeManager
@@ -67,9 +68,24 @@ class AlfredRuntime:
         return self.registry.get("consultation").run_consultation(consultation_type, topic, context)
 
     def run_self_improvement(self, target: str) -> dict[str, Any]:
+        """Draft a rewrite in the sandbox. It is only held for approval, never applied."""
+        self.registry.get("approval_engine").ensure_rewrite_target_allowed(target)
+        self.registry.get("guard").check("sandbox_rewrite", detail=target)
         weakness = self.registry.get("weakness_detector").detect(target)
         proposal = self.registry.get("proposal_builder").build_from_weakness(weakness)
         result = self.registry.get("rewrite_sandbox").run(proposal)
         if result.get("validated"):
-            self.registry.get("promoter").promote(result)
+            self.registry.get("promoter").hold(result)
+            result["status"] = "pending_approval"
+        else:
+            result["status"] = "rejected"
         return result
+
+    def approve_improvement(self, target: str) -> dict[str, Any]:
+        """The user approves a held proposal. Only then is it promoted."""
+        self.registry.get("guard").check("promote_rewrite", approved=True, detail=target)
+        held = self.registry.get("promoter").pending(target)
+        if held is None:
+            raise AlfredError(f"No pending improvement for '{target}'.")
+        self.registry.get("promoter").promote(held)
+        return held

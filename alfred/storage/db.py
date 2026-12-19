@@ -6,10 +6,9 @@ from dotenv import load_dotenv
 
 
 class Database:
-    def __init__(self) -> None:
+    def __init__(self, path: str | None = None) -> None:
         load_dotenv()
-        path = os.getenv("ALFRED_DB_PATH", "data/runtime/alfred.db")
-        self.path = Path(path)
+        self.path = Path(path or os.getenv("ALFRED_DB_PATH", "data/runtime/alfred.db"))
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def connect(self) -> sqlite3.Connection:

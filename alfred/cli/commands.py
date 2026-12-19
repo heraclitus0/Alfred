@@ -1,42 +1,118 @@
+"""Command handling for the interactive shell.
+
+Each command is a small function registered in COMMANDS. handle_command() parses a line,
+runs the command and turns expected failures into readable messages.
+"""
 from __future__ import annotations
-from alfred.types import Mode, ConsultationType
+
+from typing import Callable
+
+from alfred.exceptions import AlfredError
+from alfred.types import ConsultationType, Mode
+
+Handler = Callable[[object, str], str]
+COMMANDS: dict[str, tuple[Handler, str]] = {}
+
+
+def command(name: str, help_text: str) -> Callable[[Handler], Handler]:
+    def register(func: Handler) -> Handler:
+        COMMANDS[name] = (func, help_text)
+        return func
+    return register
+
+
+@command("888", "set ACTIVE mode")
+def _active(runtime, arg: str) -> str:
+    runtime.modes.set_mode(Mode.ACTIVE)
+    return "Alfred set to ACTIVE"
+
+
+@command("999", "set PASSIVE mode")
+def _passive(runtime, arg: str) -> str:
+    runtime.modes.set_mode(Mode.PASSIVE)
+    return "Alfred set to PASSIVE"
+
+
+@command("666", "HALT: kill switch, stops everything")
+def _halt(runtime, arg: str) -> str:
+    runtime.halt()
+    return "Alfred halted"
+
+
+@command("status", "runtime status")
+def _status(runtime, arg: str) -> str:
+    from alfred.cli.renderers import render_status
+    return render_status(runtime.status())
+
+
+@command("open-chatgpt", "open ChatGPT in the browser [topic]")
+def _open_chatgpt(runtime, arg: str) -> str:
+    runtime.open_chatgpt(arg or None)
+    return "Opened ChatGPT"
+
+
+@command("consult", "ask the model about <topic> (self improvement)")
+def _consult(runtime, arg: str) -> str:
+    if not arg:
+        return "Usage: consult <topic>"
+    out = runtime.consult(ConsultationType.SELF_IMPROVEMENT, arg, {"user_input": arg})
+    return out.get("response", "No response")
+
+
+@command("world", "ask the model about <topic> (world awareness)")
+def _world(runtime, arg: str) -> str:
+    if not arg:
+        return "Usage: world <topic>"
+    out = runtime.consult(ConsultationType.WORLD_AWARENESS, arg, {"user_input": arg})
+    return out.get("response", "No response")
+
+
+@command("improve", "draft a self improvement for <target>; held until you approve")
+def _improve(runtime, arg: str) -> str:
+    if not arg:
+        return "Usage: improve <target>"
+    result = runtime.run_self_improvement(arg)
+    if result["status"] == "pending_approval":
+        return (f"Draft ready in {result['candidate_path']}.\n"
+                f"Review it, then run: approve {arg}")
+    return "The model's answer was not usable, so nothing was held. Try again."
+
+
+@command("approve", "approve a held improvement: approve <target>")
+def _approve(runtime, arg: str) -> str:
+    if not arg:
+        return "Usage: approve <target>"
+    runtime.approve_improvement(arg)
+    return f"Approved and recorded: {arg}"
+
+
+@command("tick", "run background loops once")
+def _tick(runtime, arg: str) -> str:
+    runtime.loops.run_once()
+    runtime.scheduler.run_once_due_jobs()
+    return "Tick complete"
+
+
+@command("exit", "shut down")
+def _exit(runtime, arg: str) -> str:
+    runtime.shutdown()
+    raise SystemExit(0)
+
+
+@command("help", "list commands")
+def _help(runtime, arg: str) -> str:
+    return "\n".join(f"  {name:<14} {text}" for name, (_, text) in sorted(COMMANDS.items()))
 
 
 def handle_command(runtime, raw: str) -> str:
     raw = raw.strip()
-    if raw == "888":
-        runtime.modes.set_mode(Mode.ACTIVE)
-        return "Alfred set to ACTIVE"
-    if raw == "999":
-        runtime.modes.set_mode(Mode.PASSIVE)
-        return "Alfred set to PASSIVE"
-    if raw == "666":
-        runtime.halt()
-        return "Alfred halted"
-    if raw == "status":
-        from alfred.cli.renderers import render_status
-        return render_status(runtime.status())
-    if raw.startswith("open-chatgpt"):
-        topic = raw.split(maxsplit=1)[1] if len(raw.split(maxsplit=1)) > 1 else None
-        runtime.open_chatgpt(topic)
-        return "Opened ChatGPT"
-    if raw.startswith("consult "):
-        topic = raw.split(" ", 1)[1]
-        out = runtime.consult(ConsultationType.SELF_IMPROVEMENT, topic, {"user_input": topic})
-        return out.get("response", "No response")
-    if raw.startswith("world "):
-        topic = raw.split(" ", 1)[1]
-        out = runtime.consult(ConsultationType.WORLD_AWARENESS, topic, {"user_input": topic})
-        return out.get("response", "No response")
-    if raw.startswith("improve "):
-        target = raw.split(" ", 1)[1]
-        out = runtime.run_self_improvement(target)
-        return str(out)
-    if raw == "tick":
-        runtime.loops.run_once()
-        runtime.scheduler.run_once_due_jobs()
-        return "Tick complete"
-    if raw == "exit":
-        runtime.shutdown()
-        raise SystemExit(0)
-    return "Unknown command"
+    if not raw:
+        return ""
+    name, _, arg = raw.partition(" ")
+    entry = COMMANDS.get(name)
+    if entry is None:
+        return "Unknown command. Type 'help'."
+    try:
+        return entry[0](runtime, arg.strip())
+    except AlfredError as exc:
+        return f"Cannot do that: {exc}"

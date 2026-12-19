@@ -163,13 +163,14 @@ class Heartbeat:
     def _run_pattern_detection(self) -> None:
         """Silently detect patterns — no output unless something new found."""
         try:
-            from claustrum_recall import ClaustumRecall
+            from alfred.core.claustrum_recall import ClaustumRecall
             recall = ClaustumRecall(self.memory, self.ollama_url, self.ollama_model)
             patterns = recall.detect_patterns()
             if patterns:
                 self._print_tap(f"pattern detected: {patterns[0]}")
-        except Exception:
-            pass
+        except Exception as exc:  # never let background analysis crash the heartbeat
+            if self.verbose:
+                self._print_tap(f"pattern detection failed: {exc}")
 
     def _generate_thought(self) -> str:
         context = self._build_context()
@@ -244,9 +245,9 @@ Do not repeat recent thoughts. No self-introduction.
 # ------------------------------------------------------------------ #
 if __name__ == "__main__":
     import pprint
-    from claustrum_memory import ClaustumMemory
-    from claustrum_recall import ClaustumRecall
-    from claustrum_mind_v3 import ClaustumMind
+    from alfred.core.claustrum_memory import ClaustumMemory
+    from alfred.core.claustrum_recall import ClaustumRecall
+    from alfred.core.claustrum_mind import ClaustumMind
 
     print("=" * 60)
     print("  CLAUSTRUM v0.4")

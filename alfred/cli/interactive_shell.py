@@ -1,5 +1,10 @@
 from __future__ import annotations
+
+import logging
+
 from alfred.cli.commands import handle_command
+
+log = logging.getLogger(__name__)
 
 
 class AlfredShell:
@@ -7,13 +12,27 @@ class AlfredShell:
         self.runtime = runtime
 
     def run(self) -> None:
-        print("Alfred ready. Enter 888/999/666, status, consult <topic>, world <topic>, improve <target>, open-chatgpt [topic], tick, exit")
+        print("Alfred ready. Type 'help' for commands.")
         while True:
             try:
                 raw = input("alfred> ")
+            except (EOFError, KeyboardInterrupt):
+                print()
+                self._shutdown()
+                break
+            try:
                 result = handle_command(self.runtime, raw)
                 if result:
                     print(result)
             except SystemExit:
                 print("Exiting Alfred.")
                 break
+            except Exception as exc:  # one bad command must not end the session
+                log.exception("command failed: %r", raw)
+                print(f"Error: {exc}")
+
+    def _shutdown(self) -> None:
+        try:
+            self.runtime.shutdown()
+        except Exception:
+            log.exception("shutdown failed")
